@@ -18,6 +18,7 @@
         let hubInterns = []; // [v2.02.0] นักศึกษาฝึกสอนจาก AcademicHub [{name, subjectIds}] — ครูสอนร่วม (ครูพี่เลี้ยงเลือกวิชาให้)
         function internNamesOf(subId) { return hubInterns.filter(x => (x.subjectIds || []).includes(subId)).map(x => x.name); }
         function internChipHtml(subId) { const n = internNamesOf(subId); return n.length ? `<span class="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[10px] sm:text-xs font-bold whitespace-nowrap"><i class="fas fa-user-graduate"></i> นศ.ฝึกสอน ${n.map(escapeHtmlText).join(', ')}</span>` : ''; }
+        let hubPops = []; // [v2.12.1] ป็อปอัปประกาศที่ตั้งจาก AcademicHub
         let hubTimes = []; // [v2.12.0] ตารางเวลาเรียนเฉพาะกิจจาก AcademicHub [{ from, to, title, slots: { A|B|1..8|L: ['HH:MM','HH:MM'] } }]
         const SLOT_KEY = { '-2': 'A', '0': 'B', '-1': 'L' };
         function hubTimesOn(ds) { return (hubTimes || []).find(t => t && ds >= t.from && ds <= t.to) || null; }
@@ -718,7 +719,7 @@
                                 }
                                 if (JSON.stringify(data.settings.holidays || []) !== JSON.stringify(settings.holidays || []) || (Array.isArray(data.hubHolidays) && JSON.stringify(data.hubHolidays) !== JSON.stringify(hubHolidays)) || (Array.isArray(data.hubAttWin) && JSON.stringify(data.hubAttWin) !== JSON.stringify(hubAttWin))) {
                                     settings.holidays = data.settings.holidays || [];
-                                    if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns;
+                                    if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubPops)) { hubPops = data.hubPops; try { showAnnPopups(); } catch (e) { /* ข้าม */ } } if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns;
                                     updateHolidayBar();
                                 }
                                 if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; // [v1.74]
@@ -777,7 +778,7 @@
             try {
                 const data = await fetchInitialDataWithRetry();
                 if (data && data.syncMain !== undefined) window.__syncSeen = { main: data.syncMain, all: data.syncAll, rooms: {} }; // [v1.74.3]
-                if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; // [v1.72.1]
+                if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubPops)) { hubPops = data.hubPops; try { showAnnPopups(); } catch (e) { /* ข้าม */ } } if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; // [v1.72.1]
                 if (data.skipWarn) window.__skipWarn = data.skipWarn; // [v2.09.0] ป็อปอัพเตือนโดดเรียน (ค่าจาก AcademicHub)
                 if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; // [v1.74]
                 if (data.settings && Object.keys(data.settings).length > 0) {
@@ -1139,7 +1140,7 @@
                             if (data.settings.faviconDataUrl !== undefined) { settings.faviconDataUrl = data.settings.faviconDataUrl; applyFavicon(); }
                             if (data.settings.logoDataUrl !== undefined) { settings.logoDataUrl = data.settings.logoDataUrl; applyHeaderLogo(); }
                             settings.announcements = data.settings.announcements || []; updateAnnouncementBar();
-                            settings.holidays = data.settings.holidays || []; if (data.skipWarn) window.__skipWarn = data.skipWarn; if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; updateHolidayBar();
+                            settings.holidays = data.settings.holidays || []; if (data.skipWarn) window.__skipWarn = data.skipWarn; if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubPops)) { hubPops = data.hubPops; try { showAnnPopups(); } catch (e) { /* ข้าม */ } } if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; updateHolidayBar();
                             settings.externalLinks = Array.isArray(data.settings.externalLinks) ? data.settings.externalLinks : [];
                             if (data.settings.serverOnline !== undefined) { settings.serverOnline = data.settings.serverOnline; applyServerStatusBadge(); }
                         }
@@ -1201,7 +1202,7 @@
         // freq: daily = วันละครั้งต่อเครื่อง · once = ครั้งเดียวต่อเครื่อง · always = ทุกครั้งที่เปิดเว็บ · auto = วินาที (0 = ไม่ปิดเอง)
         // ชี้เมาส์บนป็อปอัป = พักนับ · แตะ / กด / เลื่อนอ่าน = หยุดนับ (อ่านต่อจนกดรับทราบเอง)
         function annDriveId(u) { const m = /\/d\/([\w-]{20,})/.exec(u || '') || /[?&]id=([\w-]{20,})/.exec(u || ''); return m ? m[1] : ''; }
-        function annPopImgUrl(u) { const id = annDriveId(u); return id ? 'https://lh3.googleusercontent.com/d/' + id + '=w1400' : (/^https:\/\//.test(u || '') ? u : ''); }
+        function annPopImgUrl(u) { const id = annDriveId(u); return id ? 'https://lh3.googleusercontent.com/d/' + id + '=w1400' : (/^https?:\/\//.test(u || '') ? u : ''); }
         function annPopKey(a) { return 'bnsa_annpop_' + a.id + '_' + String(a.rev || ''); }
         function annPopDue(a) {
             const f = a.freq || 'daily'; if (f === 'always') return true;
@@ -1231,14 +1232,15 @@
         async function showAnnPopups() {
             if (annPopBusy) return;
             ensureAnnouncementsArray();
-            const list = settings.announcements.filter(a => isAnnouncementItemActive(a) && (a.mode === 'popup' || a.mode === 'both') && !window.__annPopSeen[a.id] && annPopDue(a))
+            const fromHub = (hubPops || []).map(h => ({ id: 'hub_' + h.id, hub: true, text: h.text || ' ', title: h.title, img: h.img, linkLabel: h.linkLabel, linkUrl: h.linkUrl, freq: h.freq, auto: h.auto, rev: h.rev, start: h.from, end: h.until, priority: 'normal', mode: 'popup' }));
+            const list = settings.announcements.concat(fromHub).filter(a => isAnnouncementItemActive(a) && (a.mode === 'popup' || a.mode === 'both') && !window.__annPopSeen[a.id] && annPopDue(a))
                 .sort((a, b) => (ANNOUNCEMENT_PRIORITY_ORDER[a.priority] ?? 1) - (ANNOUNCEMENT_PRIORITY_ORDER[b.priority] ?? 1));
             if (!list.length) return;
             annPopBusy = true;
             try {
                 await new Promise(r => setTimeout(r, 500));
                 for (let i = 0; i < list.length; i++) { window.__annPopSeen[list[i].id] = 1; await showOneAnnPopup(list[i], i, list.length); }
-            } finally { annPopBusy = false; }
+            } finally { annPopBusy = false; setTimeout(() => { try { showAnnPopups(); } catch (e) { /* ข้าม */ } }, 300); } // มีป็อปอัปมาเพิ่มระหว่างแสดง (เช่น จาก AcademicHub)
         }
         function showOneAnnPopup(a, i, n) {
             return new Promise(resolve => {
@@ -1248,7 +1250,7 @@
                 const link = /^https?:\/\//.test(a.linkUrl || '') ? a.linkUrl : '';
                 const el = document.createElement('div'); el.className = 'bnp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
                 el.innerHTML = `<div class="bnp-b${img ? ' has-img' : ''}"><button type="button" class="bnp-x" data-bnp="x" aria-label="ปิด"><i class="fas fa-xmark"></i></button>` +
-                    `<div class="bnp-h"><span class="bnp-ic" style="background:${meta.light.iconBg}"><i class="fas ${meta.icon}"></i></span><div><small>ประกาศ · ${escapeHtmlText(meta.label)}${n > 1 ? ' · ' + (i + 1) + ' / ' + n : ''}${a._preview ? ' · <b style="color:#d97706">พรีวิว (ยังไม่บันทึก)</b>' : ''}</small><h3>${escapeHtmlText(a.title || 'ประกาศจากโรงเรียน')}</h3></div></div>` +
+                    `<div class="bnp-h"><span class="bnp-ic" style="background:${meta.light.iconBg}"><i class="fas ${meta.icon}"></i></span><div><small>${a.hub ? 'ประกาศจาก AcademicHub' : 'ประกาศ · ' + escapeHtmlText(meta.label)}${n > 1 ? ' · ' + (i + 1) + ' / ' + n : ''}${a._preview ? ' · <b style="color:#d97706">พรีวิว (ยังไม่บันทึก)</b>' : ''}</small><h3>${escapeHtmlText(a.title || 'ประกาศจากโรงเรียน')}</h3></div></div>` +
                     `<div class="bnp-s">${img ? `<img class="bnp-im" src="${escapeHtmlText(img)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="bnp-t">${escapeHtmlText(a.text || '')}</div>` +
                     (link ? `<a class="bnp-l" href="${escapeHtmlText(link)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i><span>${escapeHtmlText(a.linkLabel || 'เปิดลิงก์')}</span><i class="fas fa-chevron-right"></i></a>` : '') + `</div>` +
                     `<div class="bnp-f"><span class="bnp-n">${n > 1 && i < n - 1 ? 'มีประกาศถัดไป' : ''}</span><button type="button" class="bnp-ok" data-bnp="ok">รับทราบ${n > 1 && i < n - 1 ? ' <i class="fas fa-arrow-right"></i>' : ''}</button>` +
@@ -2717,7 +2719,7 @@
             try { const res = await fetch(`${GOOGLE_APP_SCRIPT_URL}?action=hub_holidays_sync`); j = await res.json(); } catch (e) { j = null; }
             window.closeProgressModal();
             if (!j || j.status !== 'success') { showConfirm('ดึงวันหยุดไม่สำเร็จ', (j && j.message) || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่', () => {}); return; }
-            hubHolidays = j.holidays || []; if (Array.isArray(j.periods)) hubPeriods = j.periods; if (Array.isArray(j.attWin)) hubAttWin = j.attWin; if (Array.isArray(j.times)) hubTimes = j.times; updateHolidayBar();
+            hubHolidays = j.holidays || []; if (Array.isArray(j.periods)) hubPeriods = j.periods; if (Array.isArray(j.attWin)) hubAttWin = j.attWin; if (Array.isArray(j.times)) hubTimes = j.times; if (Array.isArray(j.pops)) hubPops = j.pops; updateHolidayBar();
             logAction('ดึงวันหยุดเรียนจาก AcademicHub', `${hubHolidays.length} วัน`, 'settings');
             showToast(`ดึงแล้ว: วันหยุดเรียนจาก AcademicHub ${hubHolidays.length} วัน · กิจกรรม/หยุดเรียนรายคาบ ${hubPeriods.length} รายการ`, 'success'); renderAdminTab();
         };
@@ -5162,7 +5164,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.12.0.291126';
+        const APP_VERSION = '2.12.1.291126';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
