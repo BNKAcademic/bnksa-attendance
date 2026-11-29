@@ -18,6 +18,11 @@
         let hubInterns = []; // [v2.02.0] นักศึกษาฝึกสอนจาก AcademicHub [{name, subjectIds}] — ครูสอนร่วม (ครูพี่เลี้ยงเลือกวิชาให้)
         function internNamesOf(subId) { return hubInterns.filter(x => (x.subjectIds || []).includes(subId)).map(x => x.name); }
         function internChipHtml(subId) { const n = internNamesOf(subId); return n.length ? `<span class="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[10px] sm:text-xs font-bold whitespace-nowrap"><i class="fas fa-user-graduate"></i> นศ.ฝึกสอน ${n.map(escapeHtmlText).join(', ')}</span>` : ''; }
+        let hubTimes = []; // [v2.12.0] ตารางเวลาเรียนเฉพาะกิจจาก AcademicHub [{ from, to, title, slots: { A|B|1..8|L: ['HH:MM','HH:MM'] } }]
+        const SLOT_KEY = { '-2': 'A', '0': 'B', '-1': 'L' };
+        function hubTimesOn(ds) { return (hubTimes || []).find(t => t && ds >= t.from && ds <= t.to) || null; }
+        // เวลาของคาบในวันนั้น — ช่วงตารางเวลาเฉพาะกิจใช้เวลาที่ตั้งไว้ · นอกนั้นใช้เวลาปกติ
+        function slotsOn(ds) { const t = hubTimesOn(ds); if (!t) return timeSlots; return timeSlots.map(sl => { const v = (t.slots || {})[SLOT_KEY[String(sl.period)] || String(sl.period)]; return v ? Object.assign({}, sl, { time: v[0].replace(':', '.') + '-' + v[1].replace(':', '.'), special: true }) : sl; }); }
         let hubAttWin = []; // [v2.04.3] ระยะเวลาการเช็คชื่อจาก AcademicHub [{ y, t, from, to, ts, te }] — วันนอกช่วง = ห้ามเช็ค · รายงานไม่นับ
         let hubHolidays = []; // [v1.72.1] วันหยุดเรียนจากปฏิทิน AcademicHub (Worker เก็บไว้ให้ · แก้ที่ AcademicHub เท่านั้น)
         // ===== [v1.71.5] บัตรผ่านผู้ดูแล (token) — Worker ตรวจสิทธิ์งานของผู้ดูแลทุกครั้ง ส่วนครูเช็คชื่อ/บันทึกโฮมรูมไม่ต้องเข้าสู่ระบบเหมือนเดิม =====
@@ -713,7 +718,7 @@
                                 }
                                 if (JSON.stringify(data.settings.holidays || []) !== JSON.stringify(settings.holidays || []) || (Array.isArray(data.hubHolidays) && JSON.stringify(data.hubHolidays) !== JSON.stringify(hubHolidays)) || (Array.isArray(data.hubAttWin) && JSON.stringify(data.hubAttWin) !== JSON.stringify(hubAttWin))) {
                                     settings.holidays = data.settings.holidays || [];
-                                    if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns;
+                                    if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns;
                                     updateHolidayBar();
                                 }
                                 if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; // [v1.74]
@@ -772,7 +777,7 @@
             try {
                 const data = await fetchInitialDataWithRetry();
                 if (data && data.syncMain !== undefined) window.__syncSeen = { main: data.syncMain, all: data.syncAll, rooms: {} }; // [v1.74.3]
-                if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; // [v1.72.1]
+                if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; // [v1.72.1]
                 if (data.skipWarn) window.__skipWarn = data.skipWarn; // [v2.09.0] ป็อปอัพเตือนโดดเรียน (ค่าจาก AcademicHub)
                 if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; // [v1.74]
                 if (data.settings && Object.keys(data.settings).length > 0) {
@@ -1134,7 +1139,7 @@
                             if (data.settings.faviconDataUrl !== undefined) { settings.faviconDataUrl = data.settings.faviconDataUrl; applyFavicon(); }
                             if (data.settings.logoDataUrl !== undefined) { settings.logoDataUrl = data.settings.logoDataUrl; applyHeaderLogo(); }
                             settings.announcements = data.settings.announcements || []; updateAnnouncementBar();
-                            settings.holidays = data.settings.holidays || []; if (data.skipWarn) window.__skipWarn = data.skipWarn; if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; updateHolidayBar();
+                            settings.holidays = data.settings.holidays || []; if (data.skipWarn) window.__skipWarn = data.skipWarn; if (Array.isArray(data.hubHolidays)) hubHolidays = data.hubHolidays; if (Array.isArray(data.hubAttWin)) hubAttWin = data.hubAttWin; if (Array.isArray(data.hubTimes)) hubTimes = data.hubTimes; if (Array.isArray(data.hubInterns)) hubInterns = data.hubInterns; if (Array.isArray(data.hubPeriods)) hubPeriods = data.hubPeriods; updateHolidayBar();
                             settings.externalLinks = Array.isArray(data.settings.externalLinks) ? data.settings.externalLinks : [];
                             if (data.settings.serverOnline !== undefined) { settings.serverOnline = data.settings.serverOnline; applyServerStatusBadge(); }
                         }
@@ -1190,9 +1195,91 @@
         };
         function getActiveAnnouncements() {
             ensureAnnouncementsArray();
-            return settings.announcements.filter(isAnnouncementItemActive).sort((a, b) => (ANNOUNCEMENT_PRIORITY_ORDER[a.priority] ?? 1) - (ANNOUNCEMENT_PRIORITY_ORDER[b.priority] ?? 1));
+            return settings.announcements.filter(a => isAnnouncementItemActive(a) && (a.mode || 'bar') !== 'popup').sort((a, b) => (ANNOUNCEMENT_PRIORITY_ORDER[a.priority] ?? 1) - (ANNOUNCEMENT_PRIORITY_ORDER[b.priority] ?? 1));
+        }
+        // ===== 2.12.0: ประกาศแบบป็อปอัป — แสดงเมื่อเปิดเว็บ (ทีละรายการ) · รูปจากลิงก์ Google Drive · ปิดเองอัตโนมัติ =====
+        // freq: daily = วันละครั้งต่อเครื่อง · once = ครั้งเดียวต่อเครื่อง · always = ทุกครั้งที่เปิดเว็บ · auto = วินาที (0 = ไม่ปิดเอง)
+        // ชี้เมาส์บนป็อปอัป = พักนับ · แตะ / กด / เลื่อนอ่าน = หยุดนับ (อ่านต่อจนกดรับทราบเอง)
+        function annDriveId(u) { const m = /\/d\/([\w-]{20,})/.exec(u || '') || /[?&]id=([\w-]{20,})/.exec(u || ''); return m ? m[1] : ''; }
+        function annPopImgUrl(u) { const id = annDriveId(u); return id ? 'https://lh3.googleusercontent.com/d/' + id + '=w1400' : (/^https:\/\//.test(u || '') ? u : ''); }
+        function annPopKey(a) { return 'bnsa_annpop_' + a.id + '_' + String(a.rev || ''); }
+        function annPopDue(a) {
+            const f = a.freq || 'daily'; if (f === 'always') return true;
+            let v = ''; try { v = localStorage.getItem(annPopKey(a)) || ''; } catch (e) { return true; }
+            if (f === 'once') return !v;
+            return v !== new Date().toLocaleDateString('en-CA');
+        }
+        function annPopMark(a) { try { localStorage.setItem(annPopKey(a), (a.freq || 'daily') === 'once' ? '1' : new Date().toLocaleDateString('en-CA')); } catch (e) { /* ข้าม */ } }
+        window.__annPopSeen = window.__annPopSeen || {};
+        let annPopBusy = false;
+        function annPopCss() {
+            if (document.getElementById('bnpStyle')) return;
+            const st = document.createElement('style'); st.id = 'bnpStyle';
+            st.textContent = '.bnp{position:fixed;inset:0;z-index:96;background:rgba(15,23,42,.6);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;transition:opacity .2s}.bnp.in{opacity:1}' +
+                '.bnp-b{position:relative;background:#fff;color:#0f172a;border-radius:20px;width:min(560px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.3);transform:translateY(8px) scale(.98);transition:transform .2s}.bnp.in .bnp-b{transform:none}' +
+                '.bnp-b.has-img{width:min(640px,100%)}.bnp-h{display:flex;align-items:center;gap:10px;padding:14px 52px 12px 18px;border-bottom:1px solid #e2e8f0}.bnp-ic{width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}' +
+                '.bnp-h small{display:block;font-size:11px;font-weight:700;color:#64748b}.bnp-h h3{margin:0;font-size:17px;font-weight:800;line-height:1.35}.bnp-x{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;border:0;background:#ef4444;color:#fff;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}' +
+                '.bnp-s{overflow-y:auto;flex:1;min-height:0}.bnp-im{display:block;width:100%;max-height:58dvh;object-fit:contain;background:#f1f5f9}.bnp-t{padding:14px 18px;white-space:pre-wrap;font-size:15px;font-weight:600;line-height:1.65;color:#334155}' +
+                '.bnp-l{margin:0 18px 14px;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;background:#eef2ff;color:#4338ca;font-weight:800;font-size:14px;text-decoration:none;border:1px solid #c7d2fe}.bnp-l span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+                '.bnp-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:12px 18px 14px;border-top:1px solid #e2e8f0}.bnp-n{font-size:12px;font-weight:700;color:#94a3b8}.bnp-ok{border:0;border-radius:12px;background:#059669;color:#fff;font-weight:800;font-size:14px;padding:10px 22px;cursor:pointer}.bnp-ok:hover{background:#047857}' +
+                '.bnp-ac{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#64748b}.bnp-acb{flex:1;height:4px;border-radius:99px;background:#e2e8f0;overflow:hidden}.bnp-acb i{display:block;height:100%;background:#6366f1;transform-origin:left}.bnp-ac.paused .bnp-acb i{background:#94a3b8}' +
+                'html.dark .bnp-b{background:#1e293b;color:#e2e8f0}html.dark .bnp-h,html.dark .bnp-f{border-color:#334155}html.dark .bnp-t{color:#cbd5e1}html.dark .bnp-im{background:#0f172a}html.dark .bnp-l{background:rgba(99,102,241,.16);border-color:rgba(129,140,248,.4);color:#c7d2fe}html.dark .bnp-acb{background:#334155}' +
+                '.bnp-fx{border:1px dashed #c7d2fe;border-radius:12px;padding:10px 12px;background:#fff}html.dark .bnp-fx{background:#0f172a;border-color:#334155}' +
+                '@media(max-width:560px){.bnp{padding:10px}.bnp-b{border-radius:16px}.bnp-ok{flex:1}}';
+            document.head.appendChild(st);
+        }
+        async function showAnnPopups() {
+            if (annPopBusy) return;
+            ensureAnnouncementsArray();
+            const list = settings.announcements.filter(a => isAnnouncementItemActive(a) && (a.mode === 'popup' || a.mode === 'both') && !window.__annPopSeen[a.id] && annPopDue(a))
+                .sort((a, b) => (ANNOUNCEMENT_PRIORITY_ORDER[a.priority] ?? 1) - (ANNOUNCEMENT_PRIORITY_ORDER[b.priority] ?? 1));
+            if (!list.length) return;
+            annPopBusy = true;
+            try {
+                await new Promise(r => setTimeout(r, 500));
+                for (let i = 0; i < list.length; i++) { window.__annPopSeen[list[i].id] = 1; await showOneAnnPopup(list[i], i, list.length); }
+            } finally { annPopBusy = false; }
+        }
+        function showOneAnnPopup(a, i, n) {
+            return new Promise(resolve => {
+                annPopCss();
+                const meta = ANNOUNCEMENT_PRIORITY_META[a.priority] || ANNOUNCEMENT_PRIORITY_META.normal;
+                const img = annPopImgUrl(a.img), auto = Math.max(0, +a.auto || 0);
+                const link = /^https?:\/\//.test(a.linkUrl || '') ? a.linkUrl : '';
+                const el = document.createElement('div'); el.className = 'bnp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+                el.innerHTML = `<div class="bnp-b${img ? ' has-img' : ''}"><button type="button" class="bnp-x" data-bnp="x" aria-label="ปิด"><i class="fas fa-xmark"></i></button>` +
+                    `<div class="bnp-h"><span class="bnp-ic" style="background:${meta.light.iconBg}"><i class="fas ${meta.icon}"></i></span><div><small>ประกาศ · ${escapeHtmlText(meta.label)}${n > 1 ? ' · ' + (i + 1) + ' / ' + n : ''}${a._preview ? ' · <b style="color:#d97706">พรีวิว (ยังไม่บันทึก)</b>' : ''}</small><h3>${escapeHtmlText(a.title || 'ประกาศจากโรงเรียน')}</h3></div></div>` +
+                    `<div class="bnp-s">${img ? `<img class="bnp-im" src="${escapeHtmlText(img)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="bnp-t">${escapeHtmlText(a.text || '')}</div>` +
+                    (link ? `<a class="bnp-l" href="${escapeHtmlText(link)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i><span>${escapeHtmlText(a.linkLabel || 'เปิดลิงก์')}</span><i class="fas fa-chevron-right"></i></a>` : '') + `</div>` +
+                    `<div class="bnp-f"><span class="bnp-n">${n > 1 && i < n - 1 ? 'มีประกาศถัดไป' : ''}</span><button type="button" class="bnp-ok" data-bnp="ok">รับทราบ${n > 1 && i < n - 1 ? ' <i class="fas fa-arrow-right"></i>' : ''}</button>` +
+                    (auto ? `<div class="bnp-ac"><span class="bnp-acb"><i></i></span><span class="bnp-act"></span></div>` : '') + `</div></div>`;
+                const im = el.querySelector('.bnp-im'); if (im) im.addEventListener('error', () => im.remove());
+                document.body.appendChild(el); document.documentElement.classList.add('bn-lock');
+                requestAnimationFrame(() => el.classList.add('in'));
+                if (!a._preview) annPopMark(a); // พรีวิว = ไม่จำว่าเห็นแล้ว
+                const box = el.querySelector('.bnp-b'), ac = el.querySelector('.bnp-ac');
+                let left = auto * 1000, hover = false, stop = false, last = Date.now(), t = null, closed = false;
+                const paint = () => { if (!ac) return; ac.querySelector('i').style.transform = `scaleX(${Math.max(0, left / (auto * 1000))})`; ac.querySelector('.bnp-act').textContent = stop ? 'หยุดนับแล้ว — กดรับทราบเมื่ออ่านเสร็จ' : `ปิดเองใน ${Math.ceil(left / 1000)} วินาที${hover ? ' (พักไว้)' : ''}`; ac.classList.toggle('paused', stop || hover); };
+                const onKey = (e) => { if (e.key === 'Escape') close(); };
+                const close = () => {
+                    if (closed) return; closed = true; if (t) clearInterval(t);
+                    el.classList.remove('in'); document.removeEventListener('keydown', onKey);
+                    setTimeout(() => { el.remove(); if (!document.querySelector('.bnp, .gi-bd, .bnfp')) document.documentElement.classList.remove('bn-lock'); resolve(); }, 200);
+                };
+                document.addEventListener('keydown', onKey);
+                el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-bnp]')) close(); });
+                if (ac) {
+                    box.addEventListener('mouseenter', () => { hover = true; paint(); });
+                    box.addEventListener('mouseleave', () => { hover = false; paint(); });
+                    ['pointerdown', 'wheel', 'touchstart'].forEach(ev => box.addEventListener(ev, () => { if (!stop) { stop = true; paint(); } }, { passive: true }));
+                    box.addEventListener('scroll', () => { if (!stop) { stop = true; paint(); } }, { passive: true, capture: true });
+                    paint();
+                    t = setInterval(() => { const now = Date.now(); if (!stop && !hover && !document.hidden) left -= now - last; last = now; paint(); if (left <= 0 && !stop) close(); }, 100);
+                }
+            });
         }
         function updateAnnouncementBar() {
+            try { showAnnPopups(); } catch (e) { /* ป็อปอัปไม่ขึ้นก็ไม่เป็นไร */ }
             const container = document.getElementById('announcementBarContainer');
             if (!container) return;
             const active = getActiveAnnouncements();
@@ -1940,7 +2027,9 @@
             if (isMakeupDay) html += `<div class="mb-3 sm:mb-4 bg-violet-50 border-2 border-violet-300 rounded-xl px-3 py-2 sm:px-4 sm:py-3 flex items-center gap-2.5"><div class="w-8 h-8 sm:w-10 sm:h-10 bg-violet-500 text-white rounded-full flex items-center justify-center text-xs sm:text-base shrink-0"><i class="fas fa-exchange-alt"></i></div><span class="text-violet-700 font-bold text-[11px] sm:text-sm">วันนี้เป็นวันสอนชดเชย: ${makeupInfo.label} — ใช้ตารางสอนของวัน${daysLabel[effectiveDayForSchedule-1].replace('วัน','')}แทน</span></div>`;
             const wkMark = html.length; // [v2.02.1]
             html += `</div></div>${wkBanner}<div class="rounded-xl border border-slate-200 shadow-sm w-full overflow-hidden"><table class="w-full text-left border-collapse table-fixed"><colgroup><col style="width:14%"><col style="width:32%"><col style="width:23%"><col style="width:31%"></colgroup><thead><tr class="bg-slate-50 text-slate-700 text-[9px] sm:text-sm border-b-2 border-slate-200 uppercase tracking-wider"><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold text-center">คาบ</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold">วิชา / กิจกรรม</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold">ครูผู้สอน</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold text-center">จัดการ</th></tr></thead><tbody class="divide-y divide-slate-100">`;
-            timeSlots.forEach(slot => {
+            const daySlots = slotsOn(dateToPass), dayTimes = hubTimesOn(dateToPass); // [v2.12.0]
+            if (dayTimes) html += `<tr><td colspan="4" class="p-0"><div style="margin:8px;border-radius:12px;border:1px solid ${isDarkNow ? 'rgba(251,146,60,.45)' : '#fdba74'};background:${isDarkNow ? 'rgba(251,146,60,.12)' : '#fff7ed'};color:${isDarkNow ? '#fdba74' : '#c2410c'};padding:8px 12px;font-weight:700;font-size:13px;display:flex;gap:8px;align-items:center"><i class="fas fa-clock"></i><span>ตารางเวลาเรียนเฉพาะกิจ: ${escapeHtmlText(dayTimes.title || '')} — เวลาคาบในวันนี้ไม่ใช่เวลาปกติ (เช็คชื่อตามเลขคาบเหมือนเดิม)</span></div></td></tr>`;
+            daySlots.forEach(slot => {
                 if (slot.period === -1) { html += `<tr class="bg-amber-50/70 border-y border-amber-100"><td class="p-1.5 sm:p-3 lg:p-5 text-center font-bold text-amber-600 bg-amber-100/50 text-[9px] sm:text-base"><i class="fas fa-utensils"></i></td><td class="p-1.5 sm:p-3 lg:p-5 font-black text-amber-700 text-center tracking-widest text-[11px] sm:text-lg" colspan="3">${slot.name}</td></tr>`; } else {
                     const subjectInSlot = daySubjects.find(s => s.currentPeriod === slot.period);
                     const periodCellHtml = (dim) => `<td class="p-1.5 sm:p-3 lg:p-5 text-center bg-slate-50/50"><div class="font-black ${dim ? 'text-slate-400' : 'text-slate-700'} text-sm sm:text-lg leading-none">${periodLabel(slot.period)}</div><div class="font-bold ${dim ? 'text-slate-300' : 'text-slate-400'} font-mono text-[8px] sm:text-xs mt-0.5">${slot.time.split('-')[0]}</div></td>`;
@@ -2628,7 +2717,7 @@
             try { const res = await fetch(`${GOOGLE_APP_SCRIPT_URL}?action=hub_holidays_sync`); j = await res.json(); } catch (e) { j = null; }
             window.closeProgressModal();
             if (!j || j.status !== 'success') { showConfirm('ดึงวันหยุดไม่สำเร็จ', (j && j.message) || 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่', () => {}); return; }
-            hubHolidays = j.holidays || []; if (Array.isArray(j.periods)) hubPeriods = j.periods; if (Array.isArray(j.attWin)) hubAttWin = j.attWin; updateHolidayBar();
+            hubHolidays = j.holidays || []; if (Array.isArray(j.periods)) hubPeriods = j.periods; if (Array.isArray(j.attWin)) hubAttWin = j.attWin; if (Array.isArray(j.times)) hubTimes = j.times; updateHolidayBar();
             logAction('ดึงวันหยุดเรียนจาก AcademicHub', `${hubHolidays.length} วัน`, 'settings');
             showToast(`ดึงแล้ว: วันหยุดเรียนจาก AcademicHub ${hubHolidays.length} วัน · กิจกรรม/หยุดเรียนรายคาบ ${hubPeriods.length} รายการ`, 'success'); renderAdminTab();
         };
@@ -4450,10 +4539,10 @@ content.innerHTML = html;
                         const active = isAnnouncementItemActive(a);
                         const meta = annPriorityMeta[a.priority] || annPriorityMeta.normal;
                         const rangeLabel = formatAnnouncementRange(a.start, a.end);
-                        return `<div class="bg-white border border-amber-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2"><span class="border ${meta.badge} text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">${meta.label}</span>${active ? `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0"><i class="fas fa-circle text-[6px]"></i> กำลังแสดง</span>` : `<span class="bg-slate-100 text-slate-500 border border-slate-200 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">ไม่แสดง</span>`}<div class="flex-1 min-w-[10rem]"><span class="block text-xs sm:text-sm font-bold text-slate-700 truncate">${(a.text||'').replace(/</g,'&lt;')}</span>${rangeLabel ? `<span class="block text-[9px] sm:text-[11px] text-slate-400 font-medium mt-0.5"><i class="far fa-clock"></i> ${rangeLabel}</span>` : ''}</div><button onclick="window.editAnnouncement('${a.id}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold shrink-0"><i class="fas fa-pen"></i> แก้ไข</button><button onclick="window.deleteAnnouncement('${a.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold shrink-0"><i class="fas fa-trash-alt"></i> ลบ</button></div>`;
+                        return `<div class="bg-white border border-amber-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2"><span class="border ${meta.badge} text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">${meta.label}</span>${active ? `<span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0"><i class="fas fa-circle text-[6px]"></i> กำลังแสดง</span>` : `<span class="bg-slate-100 text-slate-500 border border-slate-200 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0">ไม่แสดง</span>`}${(a.mode === 'popup' || a.mode === 'both') ? `<span class="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full shrink-0"><i class="fas fa-window-restore"></i> ${a.mode === 'both' ? 'แถบ + ป็อปอัป' : 'ป็อปอัป'}${+a.auto ? ' · ปิดเอง ' + (+a.auto) + ' วิ' : ''}</span>` : ''}<div class="flex-1 min-w-[10rem]"><span class="block text-xs sm:text-sm font-bold text-slate-700 truncate">${a.title ? '<b>' + hrEsc(a.title) + '</b> · ' : ''}${(a.text||'').replace(/</g,'&lt;')}</span>${rangeLabel ? `<span class="block text-[9px] sm:text-[11px] text-slate-400 font-medium mt-0.5"><i class="far fa-clock"></i> ${rangeLabel}</span>` : ''}</div><button onclick="window.editAnnouncement('${a.id}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold shrink-0"><i class="fas fa-pen"></i> แก้ไข</button><button onclick="window.deleteAnnouncement('${a.id}')" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-bold shrink-0"><i class="fas fa-trash-alt"></i> ลบ</button></div>`;
                     }).join('')}</div>`;
                 }
-                html += `<div class="border-t border-amber-200 pt-3 mt-1"><p id="announcementFormTitle" class="text-[10px] sm:text-xs font-black text-amber-700 mb-2"><i class="fas fa-plus-circle"></i> เพิ่มประกาศใหม่</p><input type="hidden" id="editingAnnouncementId" value=""><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ข้อความประกาศ</label><textarea id="setAnnouncement" rows="2" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none resize-none" placeholder="เช่น ปิดเรียนวันที่ 5 กันยายน เนื่องในกิจกรรมกีฬาสี"></textarea></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ลำดับความสำคัญ</label><select id="setAnnouncementPriority" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"><option value="high">ด่วนมาก (สีแดง)</option><option value="normal" selected>ทั่วไป (สีเหลือง)</option><option value="low">แจ้งเพื่อทราบ (สีฟ้า)</option></select></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">เริ่มแสดงตั้งแต่ (เว้นว่าง = ทันที) <span class="text-slate-400 font-normal">— 24 ชม.</span></label><input type="datetime-local" id="setAnnouncementStart" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">สิ้นสุดการแสดง (เว้นว่าง = ไม่มีวันหมด) <span class="text-slate-400 font-normal">— 24 ชม.</span></label><input type="datetime-local" id="setAnnouncementEnd" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"></div></div><div class="flex flex-wrap gap-2 pt-3"><button onclick="window.addAnnouncement()" id="announcementSubmitBtn" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-plus"></i> เพิ่มประกาศ</button><button onclick="window.cancelEditAnnouncement()" id="announcementCancelBtn" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-colors">ยกเลิกการแก้ไข</button></div></div></div><h3 class="text-lg sm:text-xl font-extrabold text-rose-600 mb-3 border-t pt-4 sm:pt-6 flex items-center gap-2"><i class="fas fa-bell"></i> ตั้งค่าการแจ้งเตือนติดตาม (ต่อเดือน)</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 bg-rose-50 p-3 sm:p-4 rounded-xl border border-rose-100 shadow-inner"><div><label class="block text-[10px] sm:text-xs font-bold text-rose-700 mb-1">สายเกิน (วัน/เดือน)</label><input type="number" id="setLateThresh" value="${settings.thresholds?.late || 4}" class="w-full bg-white border border-rose-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-rose-500 outline-none text-rose-700"></div><div><label class="block text-[10px] sm:text-xs font-bold text-rose-700 mb-1">ขาดเกิน (วัน/เดือน)</label><input type="number" id="setAbsentThresh" value="${settings.thresholds?.absent || 4}" class="w-full bg-white border border-rose-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-rose-500 outline-none text-rose-700"></div></div><div class="mb-3 bg-orange-50 p-3 sm:p-4 rounded-xl border border-orange-100 shadow-inner"><p class="text-[10px] sm:text-xs font-bold text-orange-700 mb-2"><i class="fas fa-door-open"></i> เกณฑ์ "มาโรงเรียนแต่เข้าเรียนไม่ครบ" (นับจากขาดเรียนบางคาบทั้งที่มาโรงเรียน)</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-[10px] sm:text-xs font-bold text-orange-700 mb-1">ขาดตั้งแต่กี่คาบ ถึงนับว่า "ไม่ครบ" ในวันนั้น</label><input type="number" id="setIncompletePeriodsThresh" value="${settings.thresholds?.incompletePeriods || 4}" class="w-full bg-white border border-orange-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-orange-500 outline-none text-orange-700"></div><div><label class="block text-[10px] sm:text-xs font-bold text-orange-700 mb-1">เกิดซ้ำกี่วัน ภายใน 1 สัปดาห์ ถึงขึ้นแจ้งเตือน (นับต่อเนื่องได้ ไม่ติดเส้นแบ่งเดือน)</label><input type="number" id="setIncompleteDaysThresh" value="${settings.thresholds?.incompleteDays || 3}" class="w-full bg-white border border-orange-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-orange-500 outline-none text-orange-700"></div></div></div><div class="mb-3 bg-teal-50 p-3 sm:p-4 rounded-xl border border-teal-100 shadow-inner"><p class="text-[10px] sm:text-xs font-bold text-teal-700 mb-2"><i class="fas fa-user-md"></i> เกณฑ์ "ลาป่วย/ลากิจ ชนะสาย" (กรณีมีคาบยืนยันลาป่วย-ลากิจมากพอในวันเดียวกัน - ไม่มีผลกับขาด เพราะลาป่วยต้องแจ้งก่อน 8.00 น.)</p><div><label class="block text-[10px] sm:text-xs font-bold text-teal-700 mb-1">ลาป่วยหรือลากิจตั้งแต่กี่คาบ ถึงเปลี่ยนสถานะทั้งวันเป็นลาป่วย/ลากิจ (แทนที่จะเป็นสาย เท่านั้น)</label><input type="number" id="setLeaveOverrideThresh" value="${settings.thresholds?.leaveOverride || 4}" class="w-full bg-white border border-teal-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-teal-500 outline-none text-teal-700"></div><p class="text-[9px] sm:text-[10px] text-teal-500 font-medium mt-2">เช่น คาบ B (เข้าแถว) เช็คว่าสายไว้ก่อน แต่พอถึงเวลาเรียนจริง เพื่อนแจ้งครูประจำวิชาว่าลาป่วย/ลากิจ ถ้าคาบที่เป็นลาป่วย/ลากิจรวมกันถึงเกณฑ์นี้ ระบบจะถือว่าทั้งวันเป็นลาป่วย/ลากิจแทน (ถ้าเช็คว่า "ขาด" ไว้ตั้งแต่แรก จะยังคงเป็น "ขาด" เสมอ ไม่ว่าจะมีคาบลาป่วย/ลากิจกี่คาบก็ตาม เพราะการลาป่วยที่ถูกต้องต้องแจ้งก่อน 8.00 น.)</p></div><div class="flex justify-end mb-6"><button onclick="window.saveThresholdSettings()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-save"></i> บันทึกเกณฑ์แจ้งเตือน</button></div>`;
+                html += `<div class="border-t border-amber-200 pt-3 mt-1"><p id="announcementFormTitle" class="text-[10px] sm:text-xs font-black text-amber-700 mb-2"><i class="fas fa-plus-circle"></i> เพิ่มประกาศใหม่</p><input type="hidden" id="editingAnnouncementId" value=""><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ข้อความประกาศ</label><textarea id="setAnnouncement" rows="2" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none resize-none" placeholder="เช่น ปิดเรียนวันที่ 5 กันยายน เนื่องในกิจกรรมกีฬาสี"></textarea></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ลำดับความสำคัญ</label><select id="setAnnouncementPriority" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"><option value="high">ด่วนมาก (สีแดง)</option><option value="normal" selected>ทั่วไป (สีเหลือง)</option><option value="low">แจ้งเพื่อทราบ (สีฟ้า)</option></select></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">เริ่มแสดงตั้งแต่ (เว้นว่าง = ทันที) <span class="text-slate-400 font-normal">— 24 ชม.</span></label><input type="datetime-local" id="setAnnouncementStart" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">สิ้นสุดการแสดง (เว้นว่าง = ไม่มีวันหมด) <span class="text-slate-400 font-normal">— 24 ชม.</span></label><input type="datetime-local" id="setAnnouncementEnd" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"></div></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">แสดงเป็น</label><select id="setAnnMode" onchange="window.annModeChange()" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"><option value="bar">แถบบนสุดของเว็บ (แบบเดิม)</option><option value="popup">ป็อปอัป (เด้งขึ้นตอนเปิดเว็บ)</option><option value="both">ทั้งแถบบนสุด + ป็อปอัป</option></select></div></div><div id="annPopFields" class="bnp-fx hidden mt-2"><p class="text-[10px] sm:text-xs font-black text-indigo-600 mb-2"><i class="fas fa-window-restore"></i> ตั้งค่าป็อปอัป (ข้อความใช้ช่อง "ข้อความประกาศ" ด้านบน)</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">หัวข้อป็อปอัป (ไม่บังคับ)</label><input type="text" id="setAnnPopTitle" maxlength="120" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none" placeholder="เช่น เปลี่ยนเวลาเรียนเฉพาะกิจ"></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ลิงก์รูปจาก Google Drive (ไม่บังคับ)</label><input type="url" id="setAnnPopImg" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none" placeholder="https://drive.google.com/file/d/..."></div></div><p class="text-[9px] sm:text-[10px] text-slate-500 font-medium mt-1">รูป: อัปไฟล์ขึ้น Google Drive แล้วตั้งแชร์เป็น "ทุกคนที่มีลิงก์" จากนั้นคัดลอกลิงก์มาวาง · <button type="button" onclick="window.annPopPreviewImg()" class="text-indigo-600 font-bold underline">ลองดูรูป</button></p><div id="annPopImgPrev" class="hidden mt-2"></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ข้อความบนปุ่มลิงก์ (ไม่บังคับ)</label><input type="text" id="setAnnPopLinkLabel" maxlength="60" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none" placeholder="เช่น ดูตารางเวลาเต็ม"></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ลิงก์ของปุ่ม (ไม่บังคับ)</label><input type="url" id="setAnnPopLinkUrl" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none" placeholder="https://..."></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2"><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">แสดงบ่อยแค่ไหน (ต่อเครื่อง)</label><select id="setAnnPopFreq" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"><option value="daily">วันละครั้ง</option><option value="once">ครั้งเดียว</option><option value="always">ทุกครั้งที่เปิดเว็บ</option></select></div><div><label class="block text-[10px] sm:text-xs font-bold text-slate-700 mb-1">ปิดเองอัตโนมัติ</label><select id="setAnnPopAuto" class="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-amber-400 outline-none"><option value="0">ไม่ปิดเอง (ต้องกดรับทราบ)</option><option value="8">8 วินาที — ข้อความสั้น</option><option value="10">10 วินาที (แนะนำ)</option><option value="15">15 วินาที — มีรูป</option><option value="20">20 วินาที — โปสเตอร์ / ตาราง</option><option value="30">30 วินาที</option><option value="60">60 วินาที</option></select></div></div><p class="text-[9px] sm:text-[10px] text-slate-500 font-medium mt-1">แตะ / เลื่อนอ่าน / ชี้เมาส์บนป็อปอัป = หยุดนับ · เว็บเช็คชื่อไม่มีการเข้าสู่ระบบ จึงจำได้ต่อเครื่อง (ไม่ใช่ต่อคน) · แก้ไขประกาศ = แสดงใหม่ให้ทุกเครื่อง</p><div class="flex justify-end mt-2"><button type="button" onclick="window.annPopPreview()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm flex items-center gap-1.5"><i class="fas fa-eye"></i> พรีวิวป็อปอัป</button></div></div><div class="flex flex-wrap gap-2 pt-3"><button onclick="window.addAnnouncement()" id="announcementSubmitBtn" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-plus"></i> เพิ่มประกาศ</button><button onclick="window.cancelEditAnnouncement()" id="announcementCancelBtn" class="hidden bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-lg font-bold text-xs sm:text-sm transition-colors">ยกเลิกการแก้ไข</button></div></div></div><h3 class="text-lg sm:text-xl font-extrabold text-rose-600 mb-3 border-t pt-4 sm:pt-6 flex items-center gap-2"><i class="fas fa-bell"></i> ตั้งค่าการแจ้งเตือนติดตาม (ต่อเดือน)</h3><div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 bg-rose-50 p-3 sm:p-4 rounded-xl border border-rose-100 shadow-inner"><div><label class="block text-[10px] sm:text-xs font-bold text-rose-700 mb-1">สายเกิน (วัน/เดือน)</label><input type="number" id="setLateThresh" value="${settings.thresholds?.late || 4}" class="w-full bg-white border border-rose-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-rose-500 outline-none text-rose-700"></div><div><label class="block text-[10px] sm:text-xs font-bold text-rose-700 mb-1">ขาดเกิน (วัน/เดือน)</label><input type="number" id="setAbsentThresh" value="${settings.thresholds?.absent || 4}" class="w-full bg-white border border-rose-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-rose-500 outline-none text-rose-700"></div></div><div class="mb-3 bg-orange-50 p-3 sm:p-4 rounded-xl border border-orange-100 shadow-inner"><p class="text-[10px] sm:text-xs font-bold text-orange-700 mb-2"><i class="fas fa-door-open"></i> เกณฑ์ "มาโรงเรียนแต่เข้าเรียนไม่ครบ" (นับจากขาดเรียนบางคาบทั้งที่มาโรงเรียน)</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-[10px] sm:text-xs font-bold text-orange-700 mb-1">ขาดตั้งแต่กี่คาบ ถึงนับว่า "ไม่ครบ" ในวันนั้น</label><input type="number" id="setIncompletePeriodsThresh" value="${settings.thresholds?.incompletePeriods || 4}" class="w-full bg-white border border-orange-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-orange-500 outline-none text-orange-700"></div><div><label class="block text-[10px] sm:text-xs font-bold text-orange-700 mb-1">เกิดซ้ำกี่วัน ภายใน 1 สัปดาห์ ถึงขึ้นแจ้งเตือน (นับต่อเนื่องได้ ไม่ติดเส้นแบ่งเดือน)</label><input type="number" id="setIncompleteDaysThresh" value="${settings.thresholds?.incompleteDays || 3}" class="w-full bg-white border border-orange-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-orange-500 outline-none text-orange-700"></div></div></div><div class="mb-3 bg-teal-50 p-3 sm:p-4 rounded-xl border border-teal-100 shadow-inner"><p class="text-[10px] sm:text-xs font-bold text-teal-700 mb-2"><i class="fas fa-user-md"></i> เกณฑ์ "ลาป่วย/ลากิจ ชนะสาย" (กรณีมีคาบยืนยันลาป่วย-ลากิจมากพอในวันเดียวกัน - ไม่มีผลกับขาด เพราะลาป่วยต้องแจ้งก่อน 8.00 น.)</p><div><label class="block text-[10px] sm:text-xs font-bold text-teal-700 mb-1">ลาป่วยหรือลากิจตั้งแต่กี่คาบ ถึงเปลี่ยนสถานะทั้งวันเป็นลาป่วย/ลากิจ (แทนที่จะเป็นสาย เท่านั้น)</label><input type="number" id="setLeaveOverrideThresh" value="${settings.thresholds?.leaveOverride || 4}" class="w-full bg-white border border-teal-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold focus:ring-2 focus:ring-teal-500 outline-none text-teal-700"></div><p class="text-[9px] sm:text-[10px] text-teal-500 font-medium mt-2">เช่น คาบ B (เข้าแถว) เช็คว่าสายไว้ก่อน แต่พอถึงเวลาเรียนจริง เพื่อนแจ้งครูประจำวิชาว่าลาป่วย/ลากิจ ถ้าคาบที่เป็นลาป่วย/ลากิจรวมกันถึงเกณฑ์นี้ ระบบจะถือว่าทั้งวันเป็นลาป่วย/ลากิจแทน (ถ้าเช็คว่า "ขาด" ไว้ตั้งแต่แรก จะยังคงเป็น "ขาด" เสมอ ไม่ว่าจะมีคาบลาป่วย/ลากิจกี่คาบก็ตาม เพราะการลาป่วยที่ถูกต้องต้องแจ้งก่อน 8.00 น.)</p></div><div class="flex justify-end mb-6"><button onclick="window.saveThresholdSettings()" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-save"></i> บันทึกเกณฑ์แจ้งเตือน</button></div>`;
                 content.innerHTML = html;
             }
             else if (currentAdminTab === 'logs') {
@@ -4916,22 +5005,53 @@ content.innerHTML = html;
             const editingId = document.getElementById('editingAnnouncementId').value;
             if (!text) { showToast("กรุณากรอกข้อความประกาศ", "error"); return; }
             if (start && end && new Date(end) < new Date(start)) { showToast("เวลาสิ้นสุดต้องอยู่หลังเวลาเริ่มต้น", "error"); return; }
+            // 2.12.0: ป็อปอัป
+            const gv = (id) => (document.getElementById(id) || {}).value || '';
+            const mode = gv('setAnnMode') || 'bar', pop = mode !== 'bar';
+            const popF = pop ? { title: gv('setAnnPopTitle').trim().slice(0, 120), img: gv('setAnnPopImg').trim(), linkLabel: gv('setAnnPopLinkLabel').trim().slice(0, 60), linkUrl: gv('setAnnPopLinkUrl').trim(), freq: gv('setAnnPopFreq') || 'daily', auto: +gv('setAnnPopAuto') || 0 } : { title: '', img: '', linkLabel: '', linkUrl: '', freq: '', auto: 0 };
+            if (popF.img && !annDriveId(popF.img) && !/^https:\/\//.test(popF.img)) { showToast("ลิงก์รูปไม่ถูกต้อง — วางลิงก์ไฟล์จาก Google Drive", "error"); return; }
+            if (popF.linkUrl && !/^https?:\/\//.test(popF.linkUrl)) { showToast("ลิงก์ของปุ่มต้องขึ้นต้นด้วย https://", "error"); return; }
+            const rev = Date.now().toString(36);
             ensureAnnouncementsArray();
             if (editingId) {
                 // ===== [ใหม่] โหมดแก้ไข - บันทึกทับรายการเดิมแทนการเพิ่มใหม่ =====
                 const idx = settings.announcements.findIndex(a => a.id === editingId);
-                if (idx >= 0) settings.announcements[idx] = { ...settings.announcements[idx], text, start, end, priority };
+                if (idx >= 0) settings.announcements[idx] = { ...settings.announcements[idx], text, start, end, priority, mode, ...popF, rev }; window.__annPopSeen[editingId] = 1;
                 updateAnnouncementBar();
                 logAction('แก้ไขประกาศ', `แก้ไขข้อความ (${priority}): "${text.substring(0,60)}"`, 'settings');
                 saveData('full'); showToast("บันทึกการแก้ไขเรียบร้อย"); window.cancelEditAnnouncement(); renderAdminTab();
             } else {
-                settings.announcements.push({ id: generateId(), text, start, end, priority });
+                const nid = generateId(); window.__annPopSeen[nid] = 1; // ผู้ดูแลที่เพิ่งบันทึกไม่ต้องเห็นป็อปอัปซ้ำ (ใช้ปุ่มพรีวิวแทน)
+                settings.announcements.push({ id: nid, text, start, end, priority, mode, ...popF, rev });
                 updateAnnouncementBar();
                 logAction('เพิ่มประกาศ', `ตั้งข้อความ (${priority}): "${text.substring(0,60)}"`, 'settings');
                 saveData('full'); showToast("เพิ่มประกาศเรียบร้อย"); renderAdminTab();
             }
         };
 
+        // 2.12.0: ช่องตั้งค่าป็อปอัปในฟอร์มประกาศ
+        function annPopFill(a) {
+            const set = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+            set('setAnnMode', (a && a.mode) || 'bar'); set('setAnnPopTitle', (a && a.title) || ''); set('setAnnPopImg', (a && a.img) || '');
+            set('setAnnPopLinkLabel', (a && a.linkLabel) || ''); set('setAnnPopLinkUrl', (a && a.linkUrl) || ''); set('setAnnPopFreq', (a && a.freq) || 'daily'); set('setAnnPopAuto', String(a && a.mode && a.mode !== 'bar' ? (+a.auto || 0) : 10));
+            const pv = document.getElementById('annPopImgPrev'); if (pv) { pv.innerHTML = ''; pv.classList.add('hidden'); }
+            window.annModeChange();
+        }
+        window.annModeChange = function () { annPopCss(); const m = (document.getElementById('setAnnMode') || {}).value || 'bar', b = document.getElementById('annPopFields'); if (b) b.classList.toggle('hidden', m === 'bar'); };
+        // 2.12.0: พรีวิว — แสดงป็อปอัปจากค่าในฟอร์มตอนนี้ (ยังไม่บันทึก)
+        window.annPopPreview = function () {
+            const gv = (id) => ((document.getElementById(id) || {}).value || '').trim();
+            const a = { id: '__preview', _preview: true, text: gv('setAnnouncement') || '(ยังไม่ได้ใส่ข้อความประกาศ)', priority: gv('setAnnouncementPriority') || 'normal', title: gv('setAnnPopTitle'), img: gv('setAnnPopImg'), linkLabel: gv('setAnnPopLinkLabel'), linkUrl: gv('setAnnPopLinkUrl'), auto: +gv('setAnnPopAuto') || 0 };
+            showOneAnnPopup(a, 0, 1);
+        };
+        window.annPopPreviewImg = function () {
+            const v = ((document.getElementById('setAnnPopImg') || {}).value || '').trim(), pv = document.getElementById('annPopImgPrev'); if (!pv) return;
+            const u = annPopImgUrl(v);
+            if (!u) { pv.innerHTML = '<p class="text-[10px] sm:text-xs font-bold text-rose-600">ยังไม่ได้วางลิงก์ หรือรูปแบบลิงก์ไม่ถูกต้อง</p>'; pv.classList.remove('hidden'); return; }
+            pv.innerHTML = '<img src="' + escapeHtmlText(u) + '" alt="" referrerpolicy="no-referrer" style="max-height:220px;max-width:100%;border-radius:10px;border:1px solid #e2e8f0">';
+            pv.classList.remove('hidden');
+            pv.querySelector('img').addEventListener('error', () => { pv.innerHTML = '<p class="text-[10px] sm:text-xs font-bold text-rose-600">เปิดรูปไม่ได้ — ตรวจว่าแชร์ไฟล์เป็น "ทุกคนที่มีลิงก์" และเป็นไฟล์รูปภาพ</p>'; });
+        };
         // ===== [ใหม่] เปิดโหมดแก้ไขประกาศที่มีอยู่แล้ว - ดึงค่าเดิมมาใส่ในฟอร์มเดียวกับตอนเพิ่มใหม่ =====
         window.editAnnouncement = function(id) {
             const item = (settings.announcements || []).find(a => a.id === id);
@@ -4941,6 +5061,7 @@ content.innerHTML = html;
             document.getElementById('setAnnouncementPriority').value = item.priority || 'normal';
             document.getElementById('setAnnouncementStart').value = item.start || '';
             document.getElementById('setAnnouncementEnd').value = item.end || '';
+            annPopFill(item);
             document.getElementById('announcementFormTitle').innerHTML = '<i class="fas fa-pen"></i> กำลังแก้ไขประกาศ';
             document.getElementById('announcementSubmitBtn').innerHTML = '<i class="fas fa-save"></i> บันทึกการแก้ไข';
             document.getElementById('announcementCancelBtn').classList.remove('hidden');
@@ -4953,6 +5074,7 @@ content.innerHTML = html;
             document.getElementById('setAnnouncementPriority').value = 'normal';
             document.getElementById('setAnnouncementStart').value = '';
             document.getElementById('setAnnouncementEnd').value = '';
+            annPopFill(null);
             document.getElementById('announcementFormTitle').innerHTML = '<i class="fas fa-plus-circle"></i> เพิ่มประกาศใหม่';
             document.getElementById('announcementSubmitBtn').innerHTML = '<i class="fas fa-plus"></i> เพิ่มประกาศ';
             document.getElementById('announcementCancelBtn').classList.add('hidden');
@@ -5040,7 +5162,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.11.3.261126';
+        const APP_VERSION = '2.12.0.291126';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
