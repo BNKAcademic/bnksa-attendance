@@ -1226,6 +1226,8 @@
                 '.bnp-ac{flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:#64748b}.bnp-acb{flex:1;height:4px;border-radius:99px;background:#e2e8f0;overflow:hidden}.bnp-acb i{display:block;height:100%;background:#6366f1;transform-origin:left}.bnp-ac.paused .bnp-acb i{background:#94a3b8}' +
                 'html.dark .bnp-b{background:#1e293b;color:#e2e8f0}html.dark .bnp-h,html.dark .bnp-f{border-color:#334155}html.dark .bnp-t{color:#cbd5e1}html.dark .bnp-im{background:#0f172a}html.dark .bnp-l{background:rgba(99,102,241,.16);border-color:rgba(129,140,248,.4);color:#c7d2fe}html.dark .bnp-acb{background:#334155}' +
                 '.bnp-fx{border:1px dashed #c7d2fe;border-radius:12px;padding:10px 12px;background:#fff}html.dark .bnp-fx{background:#0f172a;border-color:#334155}' +
+                '.bnp-imw{position:relative;display:block;width:100%;border:0;padding:0;background:none;cursor:zoom-in}.bnp-zh{position:absolute;right:10px;bottom:10px;background:rgba(15,23,42,.72);color:#fff;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;pointer-events:none}' +
+                '.bnp-z{position:fixed;inset:0;z-index:97;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:12px;cursor:zoom-out}.bnp-z img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:#fff}.bnp-z button{position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:0;background:#ef4444;color:#fff;font-size:16px;cursor:pointer}' +
                 '@media(max-width:560px){.bnp{padding:10px}.bnp-b{border-radius:16px}.bnp-ok{flex:1}}';
             document.head.appendChild(st);
         }
@@ -1251,25 +1253,26 @@
                 const el = document.createElement('div'); el.className = 'bnp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
                 el.innerHTML = `<div class="bnp-b${img ? ' has-img' : ''}"><button type="button" class="bnp-x" data-bnp="x" aria-label="ปิด"><i class="fas fa-xmark"></i></button>` +
                     `<div class="bnp-h"><span class="bnp-ic" style="background:${meta.light.iconBg}"><i class="fas ${meta.icon}"></i></span><div><small>${a.hub ? 'ประกาศจาก AcademicHub' : 'ประกาศ · ' + escapeHtmlText(meta.label)}${n > 1 ? ' · ' + (i + 1) + ' / ' + n : ''}${a._preview ? ' · <b style="color:#d97706">พรีวิว (ยังไม่บันทึก)</b>' : ''}</small><h3>${escapeHtmlText(a.title || 'ประกาศจากโรงเรียน')}</h3></div></div>` +
-                    `<div class="bnp-s">${img ? `<img class="bnp-im" src="${escapeHtmlText(img)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="bnp-t">${escapeHtmlText(a.text || '')}</div>` +
+                    `<div class="bnp-s">${img ? `<button type="button" class="bnp-imw" data-bnp-zoom title="แตะเพื่อดูรูปเต็มจอ"><img class="bnp-im" src="${escapeHtmlText(img)}" alt="" referrerpolicy="no-referrer"><span class="bnp-zh"><i class="fas fa-magnifying-glass-plus"></i> แตะเพื่อขยาย</span></button>` : ''}<div class="bnp-t">${escapeHtmlText(a.text || '')}</div>` +
                     (link ? `<a class="bnp-l" href="${escapeHtmlText(link)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square"></i><span>${escapeHtmlText(a.linkLabel || 'เปิดลิงก์')}</span><i class="fas fa-chevron-right"></i></a>` : '') + `</div>` +
                     `<div class="bnp-f"><span class="bnp-n">${n > 1 && i < n - 1 ? 'มีประกาศถัดไป' : ''}</span><button type="button" class="bnp-ok" data-bnp="ok">รับทราบ${n > 1 && i < n - 1 ? ' <i class="fas fa-arrow-right"></i>' : ''}</button>` +
                     (auto ? `<div class="bnp-ac"><span class="bnp-acb"><i></i></span><span class="bnp-act"></span></div>` : '') + `</div></div>`;
-                const im = el.querySelector('.bnp-im'); if (im) im.addEventListener('error', () => im.remove());
+                const im = el.querySelector('.bnp-im'); if (im) im.addEventListener('error', () => { const w = im.closest('.bnp-imw'); (w || im).remove(); });
                 document.body.appendChild(el); document.documentElement.classList.add('bn-lock');
                 requestAnimationFrame(() => el.classList.add('in'));
                 if (!a._preview) annPopMark(a); // พรีวิว = ไม่จำว่าเห็นแล้ว
                 const box = el.querySelector('.bnp-b'), ac = el.querySelector('.bnp-ac');
                 let left = auto * 1000, hover = false, stop = false, last = Date.now(), t = null, closed = false;
                 const paint = () => { if (!ac) return; ac.querySelector('i').style.transform = `scaleX(${Math.max(0, left / (auto * 1000))})`; ac.querySelector('.bnp-act').textContent = stop ? 'หยุดนับแล้ว — กดรับทราบเมื่ออ่านเสร็จ' : `ปิดเองใน ${Math.ceil(left / 1000)} วินาที${hover ? ' (พักไว้)' : ''}`; ac.classList.toggle('paused', stop || hover); };
-                const onKey = (e) => { if (e.key === 'Escape') close(); };
+                const onKey = (e) => { if (e.key !== 'Escape') return; const z = document.querySelector('.bnp-z'); if (z) { z.remove(); return; } close(); };
+                const zoom = () => { const z = document.createElement('div'); z.className = 'bnp-z'; z.innerHTML = `<img src="${escapeHtmlText(img)}" alt="" referrerpolicy="no-referrer"><button type="button" aria-label="ปิด"><i class="fas fa-xmark"></i></button>`; z.addEventListener('click', () => z.remove()); document.body.appendChild(z); };
                 const close = () => {
                     if (closed) return; closed = true; if (t) clearInterval(t);
                     el.classList.remove('in'); document.removeEventListener('keydown', onKey);
                     setTimeout(() => { el.remove(); if (!document.querySelector('.bnp, .gi-bd, .bnfp')) document.documentElement.classList.remove('bn-lock'); resolve(); }, 200);
                 };
                 document.addEventListener('keydown', onKey);
-                el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-bnp]')) close(); });
+                el.addEventListener('click', (e) => { if (e.target.closest('[data-bnp-zoom]')) { zoom(); return; } if (e.target === el || e.target.closest('[data-bnp]')) close(); });
                 if (ac) {
                     box.addEventListener('mouseenter', () => { hover = true; paint(); });
                     box.addEventListener('mouseleave', () => { hover = false; paint(); });
@@ -5164,7 +5167,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.12.1.291126';
+        const APP_VERSION = '2.12.2.291126';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
