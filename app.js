@@ -746,7 +746,7 @@
                                     settings.termLocks = data.settings.termLocks;
                                     applyServerStatusBadge();
                                 }
-                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; } // [v2.13.0]
+                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit || data.settings.hubStudents !== settings.hubStudents) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; settings.hubStudents = data.settings.hubStudents; } // [v2.13.0] · [v2.14.0]
                                 if (data.settings.termCount !== undefined && data.settings.termCount !== settings.termCount) {
                                     settings.termCount = data.settings.termCount;
                                 }
@@ -993,6 +993,12 @@
                         const ls = latestData.settings || {};
                         // [v2.13.0] ตารางเรียนเพิ่งประกาศจากเว็บส่งงาน = ใช้ตารางล่าสุดจากเซิร์ฟเวอร์ (ไม่บันทึกตารางเก่าทับ)
                         if ((ls.ttStamp || '') !== (settings.ttStamp || '') && Array.isArray(latestData.subjects)) { subjects = latestData.subjects; settings.ttStamp = ls.ttStamp; dataToSave.subjects = subjects; if (!opts.silent) showToast('ตารางเรียนเพิ่งประกาศจากเว็บส่งงาน — ใช้ตารางล่าสุดแล้ว', 'info'); }
+                        // [v2.14.0] ข้อมูลนักเรียนเพิ่งแก้จากเว็บส่งงาน / แก้ที่เว็บส่งงาน = ใช้ของเซิร์ฟเวอร์
+                        if (((ls.stuStamp || '') !== (settings.stuStamp || '') || (ls.hubStudents && !ls.localEdit && settings.localEdit !== true)) && Array.isArray(latestData.students)) {
+                            if ((ls.stuStamp || '') !== (settings.stuStamp || '') && !opts.silent) showToast('ข้อมูลนักเรียนเพิ่งแก้จากเว็บส่งงาน — ใช้ข้อมูลล่าสุดแล้ว', 'info');
+                            students = latestData.students; dataToSave.students = students; settings.stuStamp = ls.stuStamp; settings.hubStudents = ls.hubStudents;
+                            ['roomCounts', 'advisors', 'staffs', 'thresholds'].forEach(k => { if (ls[k] !== undefined) settings[k] = ls[k]; });
+                        }
                         // [v2.13.0] ตั้งค่าภาคเรียนจากเว็บส่งงาน = ใช้ค่าล่าสุดจากเซิร์ฟเวอร์ (จัดเก็บ/ปลดล็อคปีที่ทำที่นี่ยังมีผล)
                         if (ls.hubManaged) {
                             settings.hubManaged = true; if (!(currentUser && currentUser.role === 'super_admin')) settings.localEdit = ls.localEdit;
@@ -4032,7 +4038,7 @@
                 content.innerHTML = html;
             }
             else if (currentAdminTab === 'advisors') {
-                let html = `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-1.5 flex items-center gap-2"><i class="fas fa-id-badge text-indigo-500"></i> ครูที่ปรึกษา และ เจ้าหน้าที่ <span class="text-[10px] sm:text-xs font-bold text-slate-400">(ภาคเรียน ${adminTerm()}/${adminYear()})</span></h3><p class="text-[9px] sm:text-[11px] text-slate-400 font-medium mb-3">ข้อมูลนี้แยกเก็บตามภาคเรียน กำหนดครูที่ปรึกษา/เจ้าหน้าที่ต่างกันในแต่ละภาคเรียนได้ (สลับภาคเรียนที่ต้องการแก้ไขได้จากแถบสีม่วงด้านบนสุดของหน้านี้) หากภาคเรียน/ปีนี้ยังไม่เคยตั้งค่าไว้ ระบบจะคัดลอกข้อมูลล่าสุดจากภาคเรียน/ปีที่ใกล้เคียงที่สุดมาให้ก่อนโดยอัตโนมัติ (มีป้ายกำกับ "คัดลอกมา") กรุณาตรวจสอบแล้วกดบันทึกเพื่อยืนยันสำหรับภาคเรียนนี้</p><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-8">`;
+                let html = `${hubStuBanner()}<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-1.5 flex items-center gap-2"><i class="fas fa-id-badge text-indigo-500"></i> ครูที่ปรึกษา และ เจ้าหน้าที่ <span class="text-[10px] sm:text-xs font-bold text-slate-400">(ภาคเรียน ${adminTerm()}/${adminYear()})</span></h3><p class="text-[9px] sm:text-[11px] text-slate-400 font-medium mb-3">ข้อมูลนี้แยกเก็บตามภาคเรียน กำหนดครูที่ปรึกษา/เจ้าหน้าที่ต่างกันในแต่ละภาคเรียนได้ (สลับภาคเรียนที่ต้องการแก้ไขได้จากแถบสีม่วงด้านบนสุดของหน้านี้) หากภาคเรียน/ปีนี้ยังไม่เคยตั้งค่าไว้ ระบบจะคัดลอกข้อมูลล่าสุดจากภาคเรียน/ปีที่ใกล้เคียงที่สุดมาให้ก่อนโดยอัตโนมัติ (มีป้ายกำกับ "คัดลอกมา") กรุณาตรวจสอบแล้วกดบันทึกเพื่อยืนยันสำหรับภาคเรียนนี้</p><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-8">`;
                 let tcOptions = teachers && teachers.length > 0 ? teachers.filter(t => !t.inactive).sort((a,b) => a.name.localeCompare(b.name)).map(t => `<option value="${t.name}">`).join('') : '';
                 const teacherDatalistHtml = `<datalist id="teacherNamesDatalist">${tcOptions}</datalist>`;
 
@@ -4476,7 +4482,7 @@ content.innerHTML = html;
             else if (currentAdminTab === 'students') {
                 const roomList = getRoomList();
                 if(!window.adminSelectedRoom && roomList.length > 0) window.adminSelectedRoom = roomList[0];
-                let html = `<div class="mb-4 bg-purple-50/60 p-3 sm:p-4 rounded-xl border border-purple-200"><h4 class="font-extrabold text-purple-800 text-sm sm:text-base mb-1.5 flex items-center gap-2"><i class="fas fa-graduation-cap"></i> เลื่อนชั้นนักเรียนไปปีการศึกษาใหม่</h4><p class="text-[9px] sm:text-[11px] text-purple-600 font-medium mb-3">คัดลอกรายชื่อนักเรียนที่ยังเรียนอยู่จากปีการศึกษาต้นทาง ไปเป็นรายชื่อของชั้นถัดไปในปีการศึกษาปลายทางให้อัตโนมัติ (ม.3 และ ม.6 ถือว่าจบการศึกษาแล้ว จะไม่ถูกเลื่อนชั้นต่อ / นักเรียนที่ออก-ย้ายแล้วจะไม่ถูกเลื่อนชั้นไปด้วย) หลังเลื่อนชั้นแล้ว ต้องเพิ่มรายชื่อนักเรียน ม.1 และ ม.4 ใหม่เองด้วย เนื่องจากเป็นชั้นรับเข้าใหม่ ไม่มีรุ่นพี่เลื่อนชั้นขึ้นมา ไม่กระทบรายชื่อเดิมของปีต้นทาง สามารถแก้ไขรายชื่อในปีปลายทางเพิ่มเติมได้ตามปกติหลังเลื่อนชั้นแล้ว</p><div class="flex flex-wrap items-end gap-2"><div class="min-w-[150px]"><label class="block text-[10px] sm:text-xs font-bold text-purple-700 mb-1">จากปีการศึกษา</label><select id="promoteFromYear" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-purple-400 outline-none">${sortedAcademicYears().map(y => `<option value="${y.year}" ${String(y.year) === String(settings.year) ? 'selected' : ''}>ปีการศึกษา ${y.year}</option>`).join('')}</select></div><div class="min-w-[150px]"><label class="block text-[10px] sm:text-xs font-bold text-purple-700 mb-1">ไปยังปีการศึกษา</label><select id="promoteToYear" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-purple-400 outline-none">${sortedAcademicYears().map(y => `<option value="${y.year}" ${String(y.year) !== String(settings.year) ? 'selected' : ''} ${y.status === 'archived' ? 'disabled' : ''}>ปีการศึกษา ${y.year}${y.status === 'archived' ? ' (ถูกจัดเก็บแล้ว)' : ''}</option>`).join('')}</select></div><button onclick="window.promoteStudents()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-arrow-up"></i> เลื่อนชั้น</button></div>${settings.academicYears && settings.academicYears.length < 2 ? `<p class="text-[9px] sm:text-[11px] text-purple-500 font-bold mt-2"><i class="fas fa-info-circle"></i> ต้องมีปีการศึกษาอย่างน้อย 2 ปีในระบบก่อนจึงจะเลื่อนชั้นได้ (ไปเพิ่มปีที่แท็บ "ตั้งค่าภาคเรียน")</p>` : ''}</div>`;
+                let html = `${hubStuBanner()}<div class="mb-4 bg-purple-50/60 p-3 sm:p-4 rounded-xl border border-purple-200"><h4 class="font-extrabold text-purple-800 text-sm sm:text-base mb-1.5 flex items-center gap-2"><i class="fas fa-graduation-cap"></i> เลื่อนชั้นนักเรียนไปปีการศึกษาใหม่</h4><p class="text-[9px] sm:text-[11px] text-purple-600 font-medium mb-3">คัดลอกรายชื่อนักเรียนที่ยังเรียนอยู่จากปีการศึกษาต้นทาง ไปเป็นรายชื่อของชั้นถัดไปในปีการศึกษาปลายทางให้อัตโนมัติ (ม.3 และ ม.6 ถือว่าจบการศึกษาแล้ว จะไม่ถูกเลื่อนชั้นต่อ / นักเรียนที่ออก-ย้ายแล้วจะไม่ถูกเลื่อนชั้นไปด้วย) หลังเลื่อนชั้นแล้ว ต้องเพิ่มรายชื่อนักเรียน ม.1 และ ม.4 ใหม่เองด้วย เนื่องจากเป็นชั้นรับเข้าใหม่ ไม่มีรุ่นพี่เลื่อนชั้นขึ้นมา ไม่กระทบรายชื่อเดิมของปีต้นทาง สามารถแก้ไขรายชื่อในปีปลายทางเพิ่มเติมได้ตามปกติหลังเลื่อนชั้นแล้ว</p><div class="flex flex-wrap items-end gap-2"><div class="min-w-[150px]"><label class="block text-[10px] sm:text-xs font-bold text-purple-700 mb-1">จากปีการศึกษา</label><select id="promoteFromYear" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-purple-400 outline-none">${sortedAcademicYears().map(y => `<option value="${y.year}" ${String(y.year) === String(settings.year) ? 'selected' : ''}>ปีการศึกษา ${y.year}</option>`).join('')}</select></div><div class="min-w-[150px]"><label class="block text-[10px] sm:text-xs font-bold text-purple-700 mb-1">ไปยังปีการศึกษา</label><select id="promoteToYear" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-purple-400 outline-none">${sortedAcademicYears().map(y => `<option value="${y.year}" ${String(y.year) !== String(settings.year) ? 'selected' : ''} ${y.status === 'archived' ? 'disabled' : ''}>ปีการศึกษา ${y.year}${y.status === 'archived' ? ' (ถูกจัดเก็บแล้ว)' : ''}</option>`).join('')}</select></div><button onclick="window.promoteStudents()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex items-center gap-1.5"><i class="fas fa-arrow-up"></i> เลื่อนชั้น</button></div>${settings.academicYears && settings.academicYears.length < 2 ? `<p class="text-[9px] sm:text-[11px] text-purple-500 font-bold mt-2"><i class="fas fa-info-circle"></i> ต้องมีปีการศึกษาอย่างน้อย 2 ปีในระบบก่อนจึงจะเลื่อนชั้นได้ (ไปเพิ่มปีที่แท็บ "ตั้งค่าภาคเรียน")</p>` : ''}</div>`;
                 html += `<div class="flex flex-col lg:flex-row justify-between lg:items-center mb-3 gap-2"><div class="flex items-center gap-1 w-full lg:w-auto"><div class="flex flex-col shrink-0"><button onclick="window.stepAdminRoom(-1)" title="ห้องก่อนหน้า" class="bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-500 rounded-t-lg px-2 py-1 text-xs leading-none"><i class="fas fa-chevron-up"></i></button><button onclick="window.stepAdminRoom(1)" title="ห้องถัดไป" class="bg-white border-2 border-t-0 border-slate-200 hover:bg-slate-50 text-slate-500 rounded-b-lg px-2 py-1 text-xs leading-none"><i class="fas fa-chevron-down"></i></button></div><select id="adminRoomSelect" onchange="window.adminSelectedRoom = this.value; window.renderAdminTab();" class="bg-white border-2 border-slate-200 rounded-lg px-3 py-1.5 font-bold text-sm w-full lg:w-auto outline-none focus:border-indigo-400 shadow-sm">${roomList.map(r => `<option value="${r}" ${window.adminSelectedRoom === r ? 'selected' : ''}>ห้อง ${formatRoomName(r)}</option>`).join('')}</select></div><div class="flex flex-wrap gap-1.5"><button onclick="window.openRenumber(window.adminSelectedRoom)" class="bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-sort-numeric-down"></i> จัดเลขที่</button><button onclick="window.openStudentModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-plus"></i> เพิ่ม 1 คน</button><button onclick="window.downloadStudentTemplate()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-download"></i> โหลดฟอร์ม</button><label class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm cursor-pointer flex-1 sm:flex-none text-center shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-import"></i> นำเข้า Excel<input type="file" accept=".xlsx, .xls" class="hidden" onchange="window.handleImportStudents(event)"></label><button onclick="window.exportAllStudentsExcel('${window.adminSelectedRoom}')" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-download"></i> โหลดสรุป</button><button onclick="window.deleteAllStudentsInRoom(window.adminSelectedRoom)" class="bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-user-times"></i> ลบนักเรียนทุกคน</button></div></div>`;
                 html += `<div class="mb-4 bg-indigo-50/60 p-3 sm:p-4 rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><h4 class="font-extrabold text-indigo-800 text-xs sm:text-sm flex items-center gap-1.5"><i class="fas fa-layer-group"></i> นำเข้ารายชื่อนักเรียนทุกห้องพร้อมกัน</h4><p class="text-[9px] sm:text-[11px] text-indigo-500 font-medium mt-0.5">ไฟล์เดียวใส่ได้หลายห้อง มีคอลัมน์ระบุห้องเรียนในตัวเอง เหมาะสำหรับตอนเริ่มต้นภาคเรียนที่ต้องลงรายชื่อทีเดียวหลายห้อง</p></div><div class="flex flex-wrap gap-1.5"><button onclick="window.downloadStudentTemplateAllRooms()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-download"></i> โหลดฟอร์ม (ทุกห้อง)</button><label class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-sm cursor-pointer text-center shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-import"></i> นำเข้าทุกห้อง<input type="file" accept=".xlsx, .xls" class="hidden" onchange="window.handleImportStudentsAllRooms(event)"></label></div></div>`;
                 const roomStudentsForCount = getRoomStudents(window.adminSelectedRoom, adminYear(), true);
@@ -4743,9 +4749,13 @@ content.innerHTML = html;
         };
         // ===== [v2.13.0] ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน (AcademicHub) — ที่นี่ดูได้อย่างเดียว · Super Admin เปิดแก้ที่นี่ชั่วคราวได้ (ฉุกเฉิน) · จัดเก็บ/ปลดล็อคปียังทำที่นี่ =====
         function hubTermLocked() { return settings.hubManaged === true && settings.localEdit !== true; }
+        // [v2.14.0] รายชื่อนักเรียน / ห้อง / ครูที่ปรึกษา / เกณฑ์ติดตาม — แก้ที่เว็บส่งงาน (หน้า "ข้อมูลนักเรียน")
+        function hubStuLocked() { return settings.hubStudents === true && settings.localEdit !== true; }
+        function hubStuGuard() { if (!hubStuLocked()) return false; showToast('รายชื่อนักเรียน / ห้อง / ครูที่ปรึกษา / เกณฑ์ แก้ที่เว็บส่งงาน (หน้าข้อมูลนักเรียน)' + (currentUser && currentUser.role === 'super_admin' ? ' — หรือเปิด "แก้ที่นี่ชั่วคราว" ที่แท็บตั้งค่าภาคเรียน' : ''), 'error'); return true; }
+        function hubStuBanner() { return settings.hubStudents && settings.localEdit !== true ? `<div class="mb-4 bg-sky-50 border border-sky-200 rounded-xl p-3 text-[11px] sm:text-sm font-medium text-sky-800"><b><i class="fas fa-link"></i> แก้ที่เว็บส่งงาน</b> — รายชื่อนักเรียน · ห้อง · ครูที่ปรึกษา · เกณฑ์ติดตาม แก้ที่เว็บส่งงาน (หน้าข้อมูลนักเรียน) · ที่นี่ดูได้อย่างเดียว</div>` : ''; }
         function hubTermGuard() { if (!hubTermLocked()) return false; showToast('ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน (หน้าจัดตารางเรียน › แท็บภาคเรียน)' + (currentUser && currentUser.role === 'super_admin' ? ' — หรือเปิด "แก้ที่นี่ชั่วคราว" ด้านบน' : ''), 'error'); return true; }
         function hubTermBanner() {
-            if (!settings.hubManaged) return '';
+            if (!settings.hubManaged && !settings.hubStudents) return '';
             const su = currentUser && currentUser.role === 'super_admin', on = settings.localEdit === true;
             return `<div class="mb-4 ${on ? 'bg-amber-50 border-amber-300' : 'bg-sky-50 border-sky-200'} border rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3"><div class="flex-1 text-[11px] sm:text-sm font-medium ${on ? 'text-amber-800' : 'text-sky-800'}"><b><i class="fas ${on ? 'fa-triangle-exclamation' : 'fa-link'}"></i> ${on ? 'เปิดแก้ที่เว็บเช็คชื่อชั่วคราวอยู่' : 'ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน'}</b><br>${on ? 'แก้ตั้งค่าภาคเรียนที่นี่ได้ชั่วคราว — แก้เสร็จแล้วกดปิด เพื่อกลับไปตั้งที่เว็บส่งงานที่เดียว' : 'ภาคเรียน/ปีที่แสดง · จำนวนภาคเรียน · สถานะภาคเรียน · เพิ่ม/ซ่อน/ลบปี ตั้งที่เว็บส่งงาน (หน้าจัดตารางเรียน › แท็บภาคเรียน) — หน้านี้ดูได้อย่างเดียว · จัดเก็บ / ปลดล็อคปีการศึกษายังทำที่นี่'}</div>${su ? `<button onclick="window.toggleHubLocalEdit()" class="${on ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-white hover:bg-sky-100 text-sky-700 border border-sky-300'} px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm whitespace-nowrap"><i class="fas ${on ? 'fa-lock' : 'fa-unlock'}"></i> ${on ? 'ปิด — กลับไปตั้งที่เว็บส่งงาน' : 'แก้ที่นี่ชั่วคราว (ฉุกเฉิน)'}</button>` : ''}</div>`;
         }
@@ -4996,13 +5006,13 @@ content.innerHTML = html;
             window.__justSwitchedTerm = true;
             renderDashboard();
         };
-        window.saveRoomCountsSettings = function() {
+        window.saveRoomCountsSettings = function() { if (hubStuGuard()) return; // [v2.14.0]
             for(let i=1; i<=6; i++) { settings.roomCounts[`m${i}`] = parseInt(document.getElementById(`setCountM${i}`).value) || 0;
             }
             logAction('แก้ไขจำนวนห้องเรียน', '', 'settings');
             saveData('full'); showToast("บันทึกจำนวนห้องเรียบร้อย"); renderAdminTab();
         };
-        window.saveThresholdSettings = function() {
+        window.saveThresholdSettings = function() { if (hubStuGuard()) return; // [v2.14.0]
             settings.thresholds = {
                 late: parseInt(document.getElementById('setLateThresh').value) || 4,
                 absent: parseInt(document.getElementById('setAbsentThresh').value) || 4,
@@ -5216,7 +5226,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.13.0.301126';
+        const APP_VERSION = '2.14.0.301126';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
@@ -5441,7 +5451,7 @@ content.innerHTML = html;
             renderAdminTab();
         };
         
-        function saveAdvisors() {
+        function saveAdvisors() { if (hubStuGuard()) return; // [v2.14.0]
             if (!settings.advisors) settings.advisors = {};
             if (!settings.staffs) settings.staffs = {};
             const key = termKeyOf(adminTerm(), adminYear());
@@ -5657,7 +5667,7 @@ content.innerHTML = html;
             try { await snapshotNowReq('manual'); closeProgressModal(); showToast('สำรองข้อมูลเรียบร้อย', 'success'); window.loadSnapshotList(); }
             catch (e) { errorProgressModal(e.message || 'สำรองข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'); }
         };
-        window.restoreSnapshotStudents = function(id, dateStr) {
+        window.restoreSnapshotStudents = function(id, dateStr) { if (hubStuGuard()) return; // [v2.14.0]
             if (!currentUser || currentUser.role !== 'super_admin') { showToast("เฉพาะ Super Admin เท่านั้นที่กู้คืนข้อมูลได้", "error"); return; }
             showConfirm("กู้คืนเฉพาะรายชื่อนักเรียน", `จะเปลี่ยนรายชื่อนักเรียนทั้งหมดกลับเป็นรายชื่อ ณ ${dateStr || 'เวลาที่สำรอง'} — ห้อง วิชา ครู ตั้งค่า และการเช็คชื่อไม่เปลี่ยน · นักเรียนที่เพิ่ม/แก้หลังเวลานั้นจะหายไป (ระบบสำรองรายชื่อปัจจุบันไว้ให้ก่อนกู้คืน)`, async () => {
                 showProgressModal("กำลังกู้คืนรายชื่อนักเรียน", "กรุณารอสักครู่ ห้ามปิดหน้านี้...");
@@ -6002,14 +6012,14 @@ content.innerHTML = html;
             }; reader.readAsArrayBuffer(file);
         };
 
-        window.openStudentModal = function() { editingStudentId = null; document.getElementById('studentModalTitle').innerText = 'เพิ่มนักเรียนใหม่'; document.getElementById('newStuNum').value = ''; document.getElementById('newStuName').value = ''; document.getElementById('newStuCode').value = '';
+        window.openStudentModal = function() { if (hubStuGuard()) return; // [v2.14.0] editingStudentId = null; document.getElementById('studentModalTitle').innerText = 'เพิ่มนักเรียนใหม่'; document.getElementById('newStuNum').value = ''; document.getElementById('newStuName').value = ''; document.getElementById('newStuCode').value = '';
         document.getElementById('newStuStatus').value = 'active'; document.getElementById('studentModal').classList.remove('hidden'); setTimeout(() => { document.getElementById('studentModalBox').classList.remove('scale-95', 'opacity-0'); document.getElementById('studentModalBox').classList.add('scale-100', 'opacity-100'); }, 10); };
         window.closeStudentModal = function() { document.getElementById('studentModalBox').classList.remove('scale-100', 'opacity-100');
         document.getElementById('studentModalBox').classList.add('scale-95', 'opacity-0'); setTimeout(() => { document.getElementById('studentModal').classList.add('hidden'); }, 300); };
-        window.prepareEditStudent = function(id) { editingStudentId = id;
+        window.prepareEditStudent = function(id) { if (hubStuGuard()) return; // [v2.14.0] editingStudentId = id;
         const st = students.find(s => s.id === id); if(!st) return; document.getElementById('studentModalTitle').innerText = 'แก้ไขข้อมูลนักเรียน'; document.getElementById('newStuNum').value = st.number;
         document.getElementById('newStuName').value = st.name; document.getElementById('newStuCode').value = st.code || ''; document.getElementById('newStuStatus').value = st.status || 'active'; document.getElementById('studentModal').classList.remove('hidden'); setTimeout(() => { document.getElementById('studentModalBox').classList.remove('scale-95', 'opacity-0'); document.getElementById('studentModalBox').classList.add('scale-100', 'opacity-100'); }, 10); };
-        window.promoteStudents = function() {
+        window.promoteStudents = function() { if (hubStuGuard()) return; // [v2.14.0]
             const fromYear = document.getElementById('promoteFromYear').value;
             const toYear = document.getElementById('promoteToYear').value;
             if (!fromYear || !toYear) { showToast("กรุณาเลือกปีการศึกษาต้นทางและปลายทาง", "error"); return; }
@@ -6048,7 +6058,7 @@ content.innerHTML = html;
         // ===== [v1.76] จัดเลขที่ (แบบ C) — ลาก (คอม) / ปุ่ม ↑ ↓ (มือถือ) / พิมพ์เลขที่เอง · เตือนเลขซ้ำ/เลขข้าม · บันทึกครั้งเดียวทั้งห้อง
         // ข้อมูลเช็คชื่อผูกกับรหัสนักเรียน (ไม่ได้ผูกกับเลขที่) — เปลี่ยนเลขที่แล้วผลการเช็คเดิมตามตัวนักเรียนไปเอง
         let __rn = null;
-        window.openRenumber = function(roomId) {
+        window.openRenumber = function(roomId) { if (hubStuGuard()) return; 
             if (!roomId) return;
             const list = getRoomStudents(roomId, adminYear()).slice().sort((a, b) => (parseInt(a.number) || 0) - (parseInt(b.number) || 0));
             if (!list.length) { showToast('ห้องนี้ยังไม่มีนักเรียน', 'error'); return; }
@@ -6120,7 +6130,7 @@ content.innerHTML = html;
             const ok = await saveData('full', null, pre); document.body.style.pointerEvents = 'auto';
             if (ok) { window.closeRenumber(); showToast(`บันทึกเลขที่แล้ว (เปลี่ยน ${changed} คน)`); renderAdminTab(); }
         };
-        window.saveStudentForm = async function() {
+        window.saveStudentForm = async function() { if (hubStuGuard()) return; // [v2.14.0]
             const number = document.getElementById('newStuNum').value, name = document.getElementById('newStuName').value.trim(), status = document.getElementById('newStuStatus').value, code = document.getElementById('newStuCode').value.trim().slice(0, 20);
             if (!number || !name) { showToast("กรอกข้อมูลให้ครบ", "error"); return; }
             showToast("กำลังบันทึกข้อมูลนักเรียน...", "info");
@@ -6153,7 +6163,7 @@ content.innerHTML = html;
                 showToast(savedMsg_("ลบวิชาเรียบร้อย")); renderAdminTab();
             });
         }
-        function deleteStudent(id) {
+        function deleteStudent(id) { if (hubStuGuard()) return; // [v2.14.0]
             showConfirm("ลบนักเรียน", "แน่ใจหรือไม่ที่จะลบนักเรียนคนนี้?", async () => {
                 showToast("กำลังลบนักเรียน...", "info");
                 document.body.style.pointerEvents = 'none';
@@ -6164,7 +6174,7 @@ content.innerHTML = html;
                 await saveData('full', null, __prefetch7); document.body.style.pointerEvents = 'auto'; renderAdminTab();
             });
         }
-        window.deleteAllStudentsInRoom = function(roomId) {
+        window.deleteAllStudentsInRoom = function(roomId) { if (hubStuGuard()) return; // [v2.14.0]
             if (!roomId || roomId === 'all') { showToast("กรุณาเลือกห้องก่อน", "error"); return; }
             const targets = getRoomStudents(roomId, adminYear(), true);
             if (targets.length === 0) { showToast("ห้องนี้ยังไม่มีรายชื่อนักเรียน", "error"); return; }
@@ -6415,7 +6425,7 @@ content.innerHTML = html;
                 return n;
             } catch (e) { errorProgressModal('บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'); }
         }
-        window.handleImportStudents = function(e) {
+        window.handleImportStudents = function(e) { if (hubStuGuard()) { if (e && e.target) e.target.value = ''; return; } // [v2.14.0]
             const file = e.target.files[0]; e.target.value = ''; if (!file) return;
             const roomId = window.adminSelectedRoom;
             stuReadRows(file, (json, wb) => {
@@ -6505,7 +6515,7 @@ content.innerHTML = html;
                 if (ev.target.closest('[data-pk-ok]')) { el.remove(); onPick(Array.from(sel)); }
             });
         }
-        window.handleImportStudentsAllRooms = function(e) {
+        window.handleImportStudentsAllRooms = function(e) { if (hubStuGuard()) { if (e && e.target) e.target.value = ''; return; } // [v2.14.0]
             const file = e.target.files[0]; e.target.value = ''; if (!file) return;
             showProgressModal('กำลังอ่านไฟล์รายชื่อนักเรียน', 'กำลังอ่านไฟล์...'); const reader = new FileReader();
             reader.onload = async function(evt) {
