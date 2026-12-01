@@ -230,6 +230,7 @@
             "สุขศึกษาและพลศึกษา": { bg: "bg-cyan-100", text: "text-cyan-600", border: "border-cyan-200", hover: "hover:bg-cyan-50", icon: "fa-running" },
             "ศิลปะ": { bg: "bg-purple-100", text: "text-purple-600", border: "border-purple-200", hover: "hover:bg-purple-50", icon: "fa-palette" },
             "การงานอาชีพ": { bg: "bg-teal-100", text: "text-teal-600", border: "border-teal-200", hover: "hover:bg-teal-50", icon: "fa-tools" },
+            "กิจกรรมพัฒนาผู้เรียน": { bg: "bg-indigo-100", text: "text-indigo-600", border: "border-indigo-200", hover: "hover:bg-indigo-50", icon: "fa-compass" }, // [v2.15.0] กลุ่มที่ 9 (ครูแนะแนว ฯลฯ — ครูปกติ ไม่ใช่ระบบ/อื่นๆ)
             "ระบบ/อื่นๆ": { bg: "bg-slate-100", text: "text-slate-600", border: "border-slate-200", hover: "hover:bg-slate-50", icon: "fa-cog" }
         };
         const departmentsList = Object.keys(deptConfig);
@@ -746,7 +747,7 @@
                                     settings.termLocks = data.settings.termLocks;
                                     applyServerStatusBadge();
                                 }
-                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit || data.settings.hubStudents !== settings.hubStudents) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; settings.hubStudents = data.settings.hubStudents; } // [v2.13.0] · [v2.14.0]
+                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit || data.settings.hubStudents !== settings.hubStudents || data.settings.hubTimetable !== settings.hubTimetable) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; settings.hubStudents = data.settings.hubStudents; settings.hubTimetable = data.settings.hubTimetable; } // [v2.13.0] · [v2.14.0]
                                 if (data.settings.termCount !== undefined && data.settings.termCount !== settings.termCount) {
                                     settings.termCount = data.settings.termCount;
                                 }
@@ -4426,7 +4427,7 @@ content.innerHTML = html;
                 if (!window.adminSelectedSubjectRoom) window.adminSelectedSubjectRoom = 'all';
                 if (window.adminSelectedSubjectRoom !== 'all' && !subjRoomList.includes(window.adminSelectedSubjectRoom)) window.adminSelectedSubjectRoom = 'all';
                 const isAllRooms = window.adminSelectedSubjectRoom === 'all';
-                let html = `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-3 flex items-center gap-2"><i class="fas fa-book-open text-indigo-500"></i> จัดการวิชา <span class="text-[10px] sm:text-xs font-bold text-slate-400">(ภาคเรียน ${adminTerm()}/${adminYear()})</span></h3>`;
+                let html = hubTtBanner() + `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-3 flex items-center gap-2"><i class="fas fa-book-open text-indigo-500"></i> จัดการวิชา <span class="text-[10px] sm:text-xs font-bold text-slate-400">(ภาคเรียน ${adminTerm()}/${adminYear()})</span></h3>`;
                 if (adminTermStatus() === 'locked') { html += `<div class="mb-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 text-[10px] sm:text-sm font-bold flex items-center gap-2"><i class="fas fa-lock"></i> ภาคเรียนนี้ถูกล็อคข้อมูลไว้ (เก็บถาวร) ไม่สามารถเพิ่ม/แก้ไข/ลบวิชาได้ (ไปเปลี่ยนสถานะที่แท็บ "ตั้งค่า")</div>`; }
                 else if (adminTermStatus() === 'not_opened') { html += `<div class="mb-3 bg-slate-100 border border-slate-200 text-slate-600 rounded-xl px-3 py-2 text-[10px] sm:text-sm font-bold flex items-center gap-2"><i class="fas fa-power-off"></i> ภาคเรียนนี้ยังไม่เปิดใช้งาน ครูยังเช็คชื่อไม่ได้ แต่แอดมินยังจัดเตรียมรายวิชาล่วงหน้าได้ตามปกติ</div>`; }
                 html += `<div class="flex flex-col lg:flex-row justify-between lg:items-center mb-3 gap-2"><div class="flex items-center gap-1 w-full lg:w-auto"><div class="flex flex-col shrink-0"><button onclick="window.stepAdminSubjectRoom(-1)" title="ห้องก่อนหน้า" class="bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-500 rounded-t-lg px-2 py-1 text-xs leading-none"><i class="fas fa-chevron-up"></i></button><button onclick="window.stepAdminSubjectRoom(1)" title="ห้องถัดไป" class="bg-white border-2 border-t-0 border-slate-200 hover:bg-slate-50 text-slate-500 rounded-b-lg px-2 py-1 text-xs leading-none"><i class="fas fa-chevron-down"></i></button></div><select id="adminSubjectRoomSelect" onchange="window.adminSelectedSubjectRoom = this.value; window.renderAdminTab();" class="bg-white border-2 border-slate-200 rounded-lg px-3 py-1.5 font-bold text-sm w-full lg:w-auto outline-none focus:border-indigo-400 shadow-sm"><option value="all" ${isAllRooms ? 'selected' : ''}>รวมทุกห้อง (ทั้งหมด)</option>${subjRoomList.map(r => `<option value="${r}" ${window.adminSelectedSubjectRoom === r ? 'selected' : ''}>ห้อง ${formatRoomName(r)}</option>`).join('')}</select></div><div class="flex flex-wrap gap-1.5"><button onclick="window.openSubjectModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg font-bold text-[10px] sm:text-sm shadow-sm transition-colors flex items-center justify-center gap-1.5 flex-1 sm:flex-none"><i class="fas fa-plus"></i> เพิ่มวิชาใหม่${!isAllRooms ? ` (ห้อง ${formatRoomName(window.adminSelectedSubjectRoom)})` : ''}</button>${!isAllRooms ? `<button onclick="window.downloadSubjectTemplate()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-download"></i> โหลดฟอร์มวิชา</button><label class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-[10px] sm:text-sm cursor-pointer flex-1 sm:flex-none text-center shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-import"></i> นำเข้ารายวิชา Excel<input type="file" accept=".xlsx, .xls" class="hidden" onchange="window.handleImportSubjects(event)"></label><button onclick="window.openExportSubjectsModal()" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-export"></i> ส่งออกรายวิชา</button><button onclick="window.clearRoomSubjects('${window.adminSelectedSubjectRoom}')" class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-2 rounded-lg font-bold text-[10px] sm:text-sm flex-1 sm:flex-none shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-broom"></i> ลบวิชาทั้งหมดในห้อง</button>` : `<span class="text-[10px] sm:text-xs text-slate-400 font-bold flex items-center px-2">เลือกห้องที่ต้องการเพื่อนำเข้า/โหลดฟอร์ม/ลบวิชา</span>`}</div></div>`;
@@ -4750,12 +4751,16 @@ content.innerHTML = html;
         // ===== [v2.13.0] ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน (AcademicHub) — ที่นี่ดูได้อย่างเดียว · Super Admin เปิดแก้ที่นี่ชั่วคราวได้ (ฉุกเฉิน) · จัดเก็บ/ปลดล็อคปียังทำที่นี่ =====
         function hubTermLocked() { return settings.hubManaged === true && settings.localEdit !== true; }
         // [v2.14.0] รายชื่อนักเรียน / ห้อง / ครูที่ปรึกษา / เกณฑ์ติดตาม — แก้ที่เว็บส่งงาน (หน้า "ข้อมูลนักเรียน")
+        // [v2.15.0] วิชา / ตารางสอน — แก้ที่เว็บส่งงาน (หน้าจัดตารางเรียน) หลังประกาศจากที่นั่นครั้งแรก · คาบระบบและการล็อกวิชายังทำที่นี่ได้
+        function hubTtLocked() { return settings.hubTimetable === true && settings.localEdit !== true; }
+        function hubTtGuard() { if (!hubTtLocked()) return false; showToast('วิชาและตารางสอนแก้ที่เว็บส่งงาน (หน้าจัดตารางเรียน)' + (currentUser && currentUser.role === 'super_admin' ? ' — หรือเปิด "แก้ที่นี่ชั่วคราว" ที่แท็บตั้งค่าภาคเรียน' : ''), 'error'); return true; }
+        function hubTtBanner() { return hubTtLocked() ? `<div class="mb-4 bg-sky-50 border border-sky-200 rounded-xl p-3 text-[11px] sm:text-sm font-medium text-sky-800"><b><i class="fas fa-link"></i> แก้ที่เว็บส่งงาน</b> — เพิ่ม / แก้ / ลบวิชา และตารางสอน ทำที่เว็บส่งงาน (หน้าจัดตารางเรียน › ประกาศใช้) · ที่นี่ดูได้อย่างเดียว (ล็อกวิชาได้ตามเดิม)</div>` : ''; }
         function hubStuLocked() { return settings.hubStudents === true && settings.localEdit !== true; }
         function hubStuGuard() { if (!hubStuLocked()) return false; showToast('รายชื่อนักเรียน / ห้อง / ครูที่ปรึกษา / เกณฑ์ แก้ที่เว็บส่งงาน (หน้าข้อมูลนักเรียน)' + (currentUser && currentUser.role === 'super_admin' ? ' — หรือเปิด "แก้ที่นี่ชั่วคราว" ที่แท็บตั้งค่าภาคเรียน' : ''), 'error'); return true; }
         function hubStuBanner() { return settings.hubStudents && settings.localEdit !== true ? `<div class="mb-4 bg-sky-50 border border-sky-200 rounded-xl p-3 text-[11px] sm:text-sm font-medium text-sky-800"><b><i class="fas fa-link"></i> แก้ที่เว็บส่งงาน</b> — รายชื่อนักเรียน · ห้อง · ครูที่ปรึกษา · เกณฑ์ติดตาม แก้ที่เว็บส่งงาน (หน้าข้อมูลนักเรียน) · ที่นี่ดูได้อย่างเดียว</div>` : ''; }
         function hubTermGuard() { if (!hubTermLocked()) return false; showToast('ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน (หน้าจัดตารางเรียน › แท็บภาคเรียน)' + (currentUser && currentUser.role === 'super_admin' ? ' — หรือเปิด "แก้ที่นี่ชั่วคราว" ด้านบน' : ''), 'error'); return true; }
         function hubTermBanner() {
-            if (!settings.hubManaged && !settings.hubStudents) return '';
+            if (!settings.hubManaged && !settings.hubStudents && !settings.hubTimetable) return '';
             const su = currentUser && currentUser.role === 'super_admin', on = settings.localEdit === true;
             return `<div class="mb-4 ${on ? 'bg-amber-50 border-amber-300' : 'bg-sky-50 border-sky-200'} border rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3"><div class="flex-1 text-[11px] sm:text-sm font-medium ${on ? 'text-amber-800' : 'text-sky-800'}"><b><i class="fas ${on ? 'fa-triangle-exclamation' : 'fa-link'}"></i> ${on ? 'เปิดแก้ที่เว็บเช็คชื่อชั่วคราวอยู่' : 'ตั้งค่าภาคเรียนจัดการที่เว็บส่งงาน'}</b><br>${on ? 'แก้ตั้งค่าภาคเรียนที่นี่ได้ชั่วคราว — แก้เสร็จแล้วกดปิด เพื่อกลับไปตั้งที่เว็บส่งงานที่เดียว' : 'ภาคเรียน/ปีที่แสดง · จำนวนภาคเรียน · สถานะภาคเรียน · เพิ่ม/ซ่อน/ลบปี ตั้งที่เว็บส่งงาน (หน้าจัดตารางเรียน › แท็บภาคเรียน) — หน้านี้ดูได้อย่างเดียว · จัดเก็บ / ปลดล็อคปีการศึกษายังทำที่นี่'}</div>${su ? `<button onclick="window.toggleHubLocalEdit()" class="${on ? 'bg-amber-600 hover:bg-amber-700 text-white' : 'bg-white hover:bg-sky-100 text-sky-700 border border-sky-300'} px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm whitespace-nowrap"><i class="fas ${on ? 'fa-lock' : 'fa-unlock'}"></i> ${on ? 'ปิด — กลับไปตั้งที่เว็บส่งงาน' : 'แก้ที่นี่ชั่วคราว (ฉุกเฉิน)'}</button>` : ''}</div>`;
         }
@@ -5226,7 +5231,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.14.0.301126';
+        const APP_VERSION = '2.15.0.011226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
@@ -5755,7 +5760,7 @@ content.innerHTML = html;
             window.renderScheduleGrid(count);
         };
 
-        window.openSubjectModal = function(prefillDay, prefillPeriod) { if (guardTermLock('เพิ่มวิชาใหม่')) return; editingSubjectId = null; document.getElementById('subjectModalTitle').innerText = 'เพิ่มวิชาใหม่';
+        window.openSubjectModal = function(prefillDay, prefillPeriod) { if (hubTtGuard()) return; if (guardTermLock('เพิ่มวิชาใหม่')) return; editingSubjectId = null; document.getElementById('subjectModalTitle').innerText = 'เพิ่มวิชาใหม่';
         const __defSubRoom = (window.adminSelectedSubjectRoom && window.adminSelectedSubjectRoom !== 'all' && getRoomList().includes(window.adminSelectedSubjectRoom)) ? window.adminSelectedSubjectRoom : (getRoomList()[0] || ''); document.getElementById('newSubRoom').value = __defSubRoom;
         document.getElementById('newSubCode').value = ''; document.getElementById('newSubName').value = ''; if(teachers.length > 0) document.getElementById('newSubTeacher').value = teachers[0].name; document.getElementById('newSubTeacher2').value = ''; document.getElementById('newSubCredit').value = '0.5';
         ['newSubRoom', 'newSubCode', 'newSubName', 'newSubTeacher', 'newSubTeacher2'].forEach(fid => { const el = document.getElementById(fid); if (el) el.disabled = false; });
@@ -5766,7 +5771,7 @@ content.innerHTML = html;
         setTimeout(() => { document.getElementById('subjectModalBox').classList.remove('scale-95', 'opacity-0'); document.getElementById('subjectModalBox').classList.add('scale-100', 'opacity-100'); }, 10); };
         window.closeSubjectModal = function() { document.getElementById('subjectModalBox').classList.remove('scale-100', 'opacity-100'); document.getElementById('subjectModalBox').classList.add('scale-95', 'opacity-0');
         setTimeout(() => { document.getElementById('subjectModal').classList.add('hidden'); }, 300); };
-        window.prepareEditSubject = function(id) { if (guardTermLock('แก้ไขวิชา')) return; editingSubjectId = id;
+        window.prepareEditSubject = function(id) { if (hubTtGuard()) return; if (guardTermLock('แก้ไขวิชา')) return; editingSubjectId = id;
         const sub = subjects.find(s => s.id === id); if(!sub) return; document.getElementById('subjectModalTitle').innerText = sub.systemType ? `แก้ไขคาบระบบ: ${sub.name}` : 'แก้ไขวิชา'; document.getElementById('newSubRoom').value = sub.roomId; document.getElementById('newSubCode').value = sub.code || ''; document.getElementById('newSubName').value = sub.name; document.getElementById('newSubTeacher').value = sub.teacher; document.getElementById('newSubTeacher2').value = sub.teacher2 || ''; document.getElementById('newSubCredit').value = parseFloat(sub.credits || 0.5).toFixed(1); window.renderScheduleInputs(sub.schedules); document.getElementById('subjectModal').classList.remove('hidden');
         // ===== คาบระบบ (เข้าแถวเช้า/โฮมรูม) แก้ได้แค่หน่วยกิตกับตารางคาบเท่านั้น ล็อคช่องอื่นไว้ =====
         ['newSubRoom', 'newSubCode', 'newSubName', 'newSubTeacher', 'newSubTeacher2'].forEach(fid => { const el = document.getElementById(fid); if (el) el.disabled = !!sub.systemType; });
@@ -5794,7 +5799,7 @@ content.innerHTML = html;
             window.renderScheduleInputs(sub.schedules);
             showToast("คัดลอกข้อมูลวิชาแล้ว ตรวจสอบตารางเรียนก่อนบันทึก");
         };
-        window.saveSubjectForm = async function() {
+        window.saveSubjectForm = async function() { if (hubTtGuard()) return; // [v2.15.0]
             if (guardTermLock('บันทึกวิชา')) return;
             const roomId = document.getElementById('newSubRoom').value, code = document.getElementById('newSubCode').value.trim(), name = document.getElementById('newSubName').value, teacher = document.getElementById('newSubTeacher').value, teacher2 = document.getElementById('newSubTeacher2').value, credit = parseFloat(document.getElementById('newSubCredit').value) || 0.5;
             if (!name) { showToast("กรอกชื่อวิชา", "error"); return; }
@@ -5854,7 +5859,7 @@ content.innerHTML = html;
             logAction(rec.locked ? 'ล็อควิชา (ป้องกันการลบ)' : 'ปลดล็อควิชา', `${rec.name} (${formatRoomName(rec.roomId)})`);
             showToast(savedMsg_(rec.locked ? "ล็อควิชานี้แล้ว" : "ปลดล็อควิชานี้แล้ว")); renderAdminTab();
         };
-        window.clearRoomSubjects = function(roomId) {
+        window.clearRoomSubjects = function(roomId) { if (hubTtGuard()) return; // [v2.15.0]
             if (!roomId || roomId === 'all') { showToast("กรุณาเลือกห้องก่อน", "error"); return; }
             if (guardTermLock('ลบวิชา')) return;
             const all = getRoomSubjects(roomId, adminTerm(), adminYear()); const targets = all.filter(s => !s.locked); const lockedCount = all.length - targets.length;
@@ -5927,7 +5932,7 @@ content.innerHTML = html;
             showToast("ดาวน์โหลดแบบฟอร์มรายวิชาสำเร็จ", "success");
         };
 
-        window.handleImportSubjects = function(e) {
+        window.handleImportSubjects = function(e) { if (hubTtGuard()) { if (e && e.target) e.target.value = ''; return; } // [v2.15.0]
             if (!window.adminSelectedSubjectRoom || window.adminSelectedSubjectRoom === 'all') { showToast("กรุณาเลือกห้องก่อนนำเข้า", "error"); e.target.value = ''; return; }
             if (guardTermLock('นำเข้ารายวิชา')) { e.target.value = ''; return; }
             const targetRoom = window.adminSelectedSubjectRoom;
@@ -6146,7 +6151,7 @@ content.innerHTML = html;
             }
             await saveData('full', null, __prefetch5); document.body.style.pointerEvents = 'auto'; showToast("บันทึกสำเร็จ"); renderAdminTab(); closeStudentModal();
         };
-        function deleteSubject(id) {
+        function deleteSubject(id) { if (hubTtGuard()) return; // [v2.15.0]
             if (guardTermLock('ลบวิชา')) return;
             const subCheck = subjects.find(s => s.id === id);
             if (subCheck && subCheck.systemType) { showToast("วิชานี้เป็นคาบระบบ (เขตพื้นที่รับผิดชอบ/เข้าแถวเช้า/โฮมรูม) ไม่สามารถลบได้", "error"); return; }
