@@ -747,7 +747,7 @@
                                     settings.termLocks = data.settings.termLocks;
                                     applyServerStatusBadge();
                                 }
-                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit || data.settings.hubStudents !== settings.hubStudents || data.settings.hubTimetable !== settings.hubTimetable) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; settings.hubStudents = data.settings.hubStudents; settings.hubTimetable = data.settings.hubTimetable; } // [v2.13.0] · [v2.14.0]
+                                if (data.settings.hubManaged !== settings.hubManaged || data.settings.localEdit !== settings.localEdit || data.settings.hubStudents !== settings.hubStudents || data.settings.hubTimetable !== settings.hubTimetable || data.settings.hubTeachers !== settings.hubTeachers) { settings.hubManaged = data.settings.hubManaged; settings.localEdit = data.settings.localEdit; settings.hubStudents = data.settings.hubStudents; settings.hubTimetable = data.settings.hubTimetable; settings.hubTeachers = data.settings.hubTeachers; } // [v2.13.0] · [v2.14.0]
                                 if (data.settings.termCount !== undefined && data.settings.termCount !== settings.termCount) {
                                     settings.termCount = data.settings.termCount;
                                 }
@@ -1633,7 +1633,7 @@
         }
         function dashTeacherHtml() {
             const { dashTeachers, deptsWithTeachers } = dashTeacherData();
-            return `<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 mb-8 sm:mb-10 max-w-3xl mx-auto">${deptsWithTeachers.map(d => { const active = window.dashboardTeacherDept === d; const cnt = teachers.filter(t => (t.department || 'ระบบ/อื่นๆ') === d).length; return `<button data-dash-dept="${d}" onclick="window.selectDashboardTeacherDept('${d}')" class="${dashDeptBtnCls(d, active)}"><i class="${dashDeptIconCls(d, active)}"></i><span class="truncate">${d}</span><span class="${dashDeptCntCls(d, active)}">${cnt}</span></button>`; }).join('')}</div><div id="dashTeacherList">${dashTeacherListHtml(dashTeachers, false)}</div>`;
+            return `<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3 mb-8 sm:mb-10 max-w-3xl lg:max-w-6xl mx-auto">${deptsWithTeachers.map(d => { const active = window.dashboardTeacherDept === d; const cnt = teachers.filter(t => (t.department || 'ระบบ/อื่นๆ') === d).length; return `<button data-dash-dept="${d}" title="${d}" onclick="window.selectDashboardTeacherDept('${d}')" class="${dashDeptBtnCls(d, active)}"><i class="${dashDeptIconCls(d, active)}"></i><span class="truncate">${d}</span><span class="${dashDeptCntCls(d, active)}">${cnt}</span></button>`; }).join('')}</div><div id="dashTeacherList">${dashTeacherListHtml(dashTeachers, false)}</div>`;
         }
         // [v2.08.1] อนิเมชั่นแบบเบา (ใช้ร่วมหลายจุด) — การ์ดค่อยๆ เลื่อนขึ้น · เนื้อหาจางเข้า · เครื่องที่ตั้ง "ลดการเคลื่อนไหว" = ไม่เล่น
         (function () { if (document.getElementById('dtAnimCss')) return; const st = document.createElement('style'); st.id = 'dtAnimCss';
@@ -4382,7 +4382,7 @@ content.innerHTML = html;
             }
             else if (currentAdminTab === 'teachers') {
                 let deptOptions = departmentsList.map(d => `<option value="${d}">${d}</option>`).join('');
-                let html = `<div class="flex flex-col sm:flex-row justify-between sm:items-center mb-3 gap-2"><h3 class="text-lg sm:text-xl font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-chalkboard-teacher text-indigo-500"></i> จัดการครูผู้สอน</h3><div class="flex flex-wrap gap-1.5"><button onclick="window.openTeacherModal()" class="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors"><i class="fas fa-plus"></i> เพิ่มครูใหม่</button><button onclick="window.downloadTeacherTemplate()" class="flex-1 sm:flex-none bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-download"></i> โหลดฟอร์มครู</button><label class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm cursor-pointer text-center shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-import"></i> นำเข้ารายชื่อครู<input type="file" accept=".xlsx, .xls" class="hidden" onchange="window.handleImportTeachers(event)"></label><button onclick="window.openHubTeacherSync()" class="flex-1 sm:flex-none bg-violet-600 hover:bg-violet-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-link"></i> ดึงรายชื่อจาก AcademicHub</button></div></div>${(() => { const n = teachers.filter(t => t.hubId).length; return n ? `<p class="text-[11px] sm:text-xs font-semibold text-violet-700 mb-3"><i class="fas fa-link"></i> เชื่อมกับ AcademicHub แล้ว ${n} จาก ${teachers.length} คน</p>` : ''; })()}`;
+                let html = `<div class="flex flex-col sm:flex-row justify-between sm:items-center mb-3 gap-2"><h3 class="text-lg sm:text-xl font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-chalkboard-teacher text-indigo-500"></i> จัดการครูผู้สอน</h3><div class="flex flex-wrap gap-1.5"><button onclick="window.openTeacherModal()" class="flex-1 sm:flex-none bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors"><i class="fas fa-plus"></i> เพิ่มครูใหม่</button><button onclick="window.downloadTeacherTemplate()" class="flex-1 sm:flex-none bg-amber-500 hover:bg-amber-600 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-download"></i> โหลดฟอร์มครู</button><label class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm cursor-pointer text-center shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-file-import"></i> นำเข้ารายชื่อครู<input type="file" accept=".xlsx, .xls" class="hidden" onchange="window.handleImportTeachers(event)"></label><button onclick="window.openHubTeacherSync()" class="flex-1 sm:flex-none bg-violet-600 hover:bg-violet-700 text-white px-3 py-2 rounded-lg font-bold text-xs sm:text-sm shadow-sm transition-colors flex justify-center items-center gap-1"><i class="fas fa-link"></i> ดึงรายชื่อจาก AcademicHub</button></div></div>${(() => { const n = teachers.filter(t => t.hubId).length; return n ? `<p class="text-[11px] sm:text-xs font-semibold text-violet-700 mb-3"><i class="fas fa-link"></i> เชื่อมกับ AcademicHub แล้ว ${n} จาก ${teachers.length} คน${settings.hubTeachers ? ' · ชื่อ / กลุ่มสาระ / ย้ายออก ของครูที่เชื่อมแล้ว ตั้งที่เว็บส่งงาน (ส่งมาให้อัตโนมัติ) · ครูสมมติและครูที่ไม่มีบัญชีแก้ที่นี่ได้' : ''}</p>` : ''; })()}`;
                 html += `<div class="mb-4 bg-slate-50 p-2 rounded-xl border border-slate-200 shadow-sm"><div class="relative"><div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><i class="fas fa-search text-slate-400"></i></div><input type="text" id="searchTeacherInput" onkeyup="window.filterTeachers()" class="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-bold focus:outline-none focus:ring-2 focus:ring-indigo-400 shadow-inner" placeholder="ค้นหาชื่อครู หรือกลุ่มสาระฯ..."></div></div>`;
                 html += `<div id="teacherModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] hidden flex items-center justify-center p-3 transition-opacity"><div class="bg-white rounded-2xl sm:rounded-3xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto transform scale-95 opacity-0 transition-all duration-300" id="teacherModalBox"><div class="p-4 sm:p-6"><div class="flex justify-between items-center mb-3 border-b pb-2"><h4 class="font-extrabold text-lg" id="teacherModalTitle">เพิ่มครูใหม่</h4><button onclick="window.closeTeacherModal()" class="text-slate-400 text-xl hover:text-rose-500 transition-colors"><i class="fas fa-times"></i></button></div><div class="flex flex-col gap-3 mb-4"><div><label class="block text-[10px] sm:text-xs font-bold mb-1">ชื่อ-นามสกุล ครูผู้สอน</label><input type="text" id="newTcName" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400" placeholder="เช่น ครูสมใจ รักเรียน"></div><div><label class="block text-[10px] sm:text-xs font-bold mb-1">กลุ่มสาระการเรียนรู้</label><select id="newTcDept" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-base sm:text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-400">${deptOptions}</select></div><div><label class="block text-[10px] sm:text-xs font-bold mb-1">ประเภทครู</label><div class="grid grid-cols-2 gap-2"><label class="flex items-center gap-2 border-2 border-slate-200 rounded-lg px-3 py-2 cursor-pointer has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50"><input type="radio" name="newTcType" value="th" class="accent-indigo-600"><span class="font-bold text-sm">ครูไทย</span></label><label class="flex items-center gap-2 border-2 border-slate-200 rounded-lg px-3 py-2 cursor-pointer has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50"><input type="radio" name="newTcType" value="foreign" class="accent-sky-600"><span class="font-bold text-sm">ครูต่างชาติ</span></label></div><p class="text-[10px] sm:text-xs text-slate-500 mt-1">ครูต่างชาติ: วิชาที่เป็นครูผู้สอนหลัก (ไม่รวมสอนร่วม) มีป้าย "ครูต่างชาติ" ในรายงาน · ยังนับเป็นคาบที่ต้องเช็คตามปกติ</p></div></div><div class="flex justify-end gap-2"><button onclick="window.closeTeacherModal()" class="bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded font-bold text-sm transition-colors">ยกเลิก</button><button onclick="window.saveTeacherForm()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded font-bold text-sm shadow-sm transition-colors"><i class="fas fa-save"></i> บันทึก</button></div></div></div></div>`;
                 html += `<div class="mb-4 flex items-center gap-1.5"><span class="text-[10px] sm:text-xs font-bold text-slate-500 mr-1">มุมมอง:</span><button onclick="window.setTeacherViewMode('grid')" class="${(window.__teacherViewMode||'grid') === 'grid' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'} px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-xs transition-colors"><i class="fas fa-th-large"></i> Grid</button><button onclick="window.setTeacherViewMode('list')" class="${window.__teacherViewMode === 'list' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'} px-3 py-1.5 rounded-lg font-bold text-[10px] sm:text-xs transition-colors"><i class="fas fa-list"></i> List</button></div>`;
@@ -5231,7 +5231,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.15.0.011226';
+        const APP_VERSION = '2.15.2.011226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
@@ -5472,7 +5472,7 @@ content.innerHTML = html;
         }
 
         window.openTeacherModal = function() {
-            editingTeacherId = null;
+            editingTeacherId = null; ['newTcName', 'newTcDept'].forEach(k => { const el = document.getElementById(k); if (el) { el.disabled = false; el.title = ''; } });
             document.getElementById('teacherModalTitle').innerText = 'เพิ่มครูใหม่';
             document.getElementById('newTcName').value = ''; document.getElementById('newTcDept').value = departmentsList[0]; tcSetType(false);
             document.getElementById('teacherModal').classList.remove('hidden');
@@ -5482,11 +5482,15 @@ content.innerHTML = html;
             document.getElementById('teacherModalBox').classList.remove('scale-100', 'opacity-100'); document.getElementById('teacherModalBox').classList.add('scale-95', 'opacity-0');
             setTimeout(() => { document.getElementById('teacherModal').classList.add('hidden'); }, 300);
         };
+        // [v2.15.2] ครูที่เชื่อมเว็บส่งงาน: ชื่อ / กลุ่มสาระ / ย้ายออก แก้ที่เว็บส่งงาน (จัดการบัญชี) — ที่นี่แก้ได้แค่ประเภทครู
+        function hubTLocked(t) { return !!(t && t.hubId && settings.hubTeachers === true && settings.localEdit !== true); }
         window.prepareEditTeacher = function(id) {
             editingTeacherId = id;
             const t = teachers.find(x => x.id === id); if(!t) return;
             document.getElementById('teacherModalTitle').innerText = 'แก้ไขข้อมูลครู';
             document.getElementById('newTcName').value = t.name; document.getElementById('newTcDept').value = t.department || 'ระบบ/อื่นๆ'; tcSetType(!!t.foreign);
+            const lk = hubTLocked(t); ['newTcName', 'newTcDept'].forEach(k => { const el = document.getElementById(k); el.disabled = lk; el.title = lk ? 'แก้ที่เว็บส่งงาน (จัดการบัญชี)' : ''; });
+            if (lk) showToast('ชื่อและกลุ่มสาระของครูคนนี้แก้ที่เว็บส่งงาน — ที่นี่เปลี่ยนได้แค่ประเภทครู');
             document.getElementById('teacherModal').classList.remove('hidden');
             setTimeout(() => { document.getElementById('teacherModalBox').classList.remove('scale-95', 'opacity-0'); document.getElementById('teacherModalBox').classList.add('scale-100', 'opacity-100'); }, 10);
         };
@@ -5499,7 +5503,10 @@ content.innerHTML = html;
             let logMsg = '';
             if (editingTeacherId) {
                 const t = teachers.find(x => x.id === editingTeacherId);
-                if (t) {
+                if (t && hubTLocked(t)) { // [v2.15.2]
+                    if (isForeign) t.foreign = true; else delete t.foreign;
+                    logMsg = `แก้ประเภทครู: ${t.name}`;
+                } else if (t) {
                     const oldName = t.name;
                     if (teachers.find(x => x.name === name && x.id !== editingTeacherId)) { showToast("มีชื่อนี้แล้ว", "error"); return;
                     }
@@ -5522,6 +5529,7 @@ content.innerHTML = html;
         // ===== [v1.71.2] ครูย้ายออก / ไม่ใช้งาน: ไม่โผล่ในรายการเลือกครูของภาคเรียนใหม่ แต่ประวัติภาคเรียนเก่ายังครบ =====
         window.toggleTeacherActive = function(id) {
             const t = teachers.find(x => x.id === id); if (!t) return;
+            if (hubTLocked(t)) { showToast('ครูคนนี้ตั้งย้ายออก / กลับมาใช้งาน ที่เว็บส่งงาน (จัดการบัญชี)', 'error'); return; } // [v2.15.2]
             if (!t.inactive) {
                 showConfirm("ย้ายออก / ไม่ใช้งาน", `ตั้ง "${t.name}" เป็นครูที่ย้ายออก?\n\nจะไม่แสดงในรายการเลือกครูของภาคเรียนใหม่ แต่ข้อมูลและรายงานภาคเรียนเก่ายังอยู่ครบ (กดกลับมาใช้งานได้ภายหลัง)`, () => {
                     t.inactive = true; t.inactiveAt = new Date().toISOString(); t.inactiveTerm = `${adminTerm()}/${adminYear()}`;
@@ -5532,7 +5540,7 @@ content.innerHTML = html;
                 logAction('ตั้งครูกลับมาใช้งาน', t.name); saveData('full'); showToast('กลับมาใช้งานเรียบร้อย'); renderAdminTab();
             }
         };
-        function deleteTeacher(id, subjectCount) { if (subjectCount > 0) { showToast("ไม่สามารถลบได้ มีวิชาที่สอนอยู่", "error"); return;
+        function deleteTeacher(id, subjectCount) { if (hubTLocked(teachers.find(x => x.id === id))) { showToast('ครูคนนี้เชื่อมกับเว็บส่งงาน — ลบไม่ได้ (ตั้งย้ายออกที่เว็บส่งงาน)', 'error'); return; } if (subjectCount > 0) { showToast("ไม่สามารถลบได้ มีวิชาที่สอนอยู่", "error"); return;
         } const t = teachers.find(x => x.id === id); showConfirm("ลบ", "แน่ใจหรือไม่ที่จะลบครูท่านนี้?", () => { teachers = teachers.filter(x => x.id !== id); logAction('ลบข้อมูลครู', t ? t.name : id); saveData('full'); showToast("ลบเรียบร้อย"); renderAdminTab(); });
         }
         
