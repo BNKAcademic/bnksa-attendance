@@ -7,6 +7,20 @@
 
         // 🚨 นำ Web App URL ของคุณจาก Google Apps Script มาใส่ในบรรทัดด้านล่างนี้
         const GOOGLE_APP_SCRIPT_URL = "https://bnksa-attendance-api.bnkschool.workers.dev"; // ระบบเช็คชื่อรุ่นใหม่ ใช้ Cloudflare Worker แทน Google Apps Script 
+        // [v2.16.0] บัตรผ่านครู (เข้าสู่ระบบด้วยบัญชี BNKAcademicHub) — แนบไปกับคำสั่งบันทึกทุกครั้งโดยอัตโนมัติ (ครูไม่ต้องทำอะไรเพิ่ม)
+        let TS = { token: '', hubId: '', name: '', keep: false };
+        try { const v = JSON.parse(localStorage.getItem('bnksa_tsess') || 'null'); if (v && v.token) TS = v; } catch (e) { /* ข้าม */ }
+        const TD_WMODES = /^\{"__mode":"(upsert_attendance|upsert_homeroom_log|upsert_followup|append_log|club_save|relay_photo|relay_photo_get|relay_photo_trash)"/;
+        (function () {
+            const of = window.fetch.bind(window);
+            window.fetch = function (u, o) {
+                let w = false;
+                try { if (TS.token && typeof u === 'string' && u.indexOf(GOOGLE_APP_SCRIPT_URL) === 0 && o && o.method === 'POST' && typeof o.body === 'string' && TD_WMODES.test(o.body)) { const b = JSON.parse(o.body); if (!b.__ttoken) { b.__ttoken = TS.token; o = Object.assign({}, o, { body: JSON.stringify(b) }); } w = true; } } catch (e) { /* ข้าม */ }
+                const pr = of(u, o);
+                if (w) pr.then(r => r.clone().json()).then(j => { if (j && j.code === 'tauth' && window.__tdExpired) window.__tdExpired(); }).catch(() => {});
+                return pr;
+            };
+        })();
 
         let isAdmin = false, isDbInitialized = false, currentAdminTab = 'settings', currentRoomId = null, currentSubjectId = null;
         let editingTeacherId = null, editingSubjectId = null, editingStudentId = null, editingUserId = null;
@@ -728,6 +742,7 @@
                                 if (Array.isArray(data.settings.externalLinks)) settings.externalLinks = data.settings.externalLinks;
                                 if (data.settings.recordHomeroom !== undefined) settings.recordHomeroom = data.settings.recordHomeroom;
                                 if (data.settings.recordZone !== undefined) settings.recordZone = data.settings.recordZone;
+                                if (data.settings.reqLogin !== undefined) settings.reqLogin = data.settings.reqLogin; // [v2.16.0]
                                 if (data.skipWarn) window.__skipWarn = data.skipWarn; // [v2.09.0]
                                 if (JSON.stringify(data.settings.announcements || []) !== JSON.stringify(settings.announcements || [])) {
                                     settings.announcements = data.settings.announcements || [];
@@ -1524,12 +1539,24 @@
         };
         function renderAdminLogin() {
             if (isAdmin) { navigate('admin'); return; }
-            let rememberedUser = ''; let rememberedPass = ''; let rememberedChecked = false;
-            try {
-                const saved = localStorage.getItem('bnksa_remember_login');
-                if (saved) { const parsed = JSON.parse(saved); rememberedUser = parsed.u || ''; rememberedPass = parsed.p || ''; rememberedChecked = true; }
-            } catch (e) {}
-            document.getElementById('mainContent').innerHTML = `<div class="max-w-md mx-auto mt-8 sm:mt-16 bg-white rounded-[2rem] shadow-xl border border-slate-100 p-6 sm:p-10 transform transition-all mx-2 sm:mx-auto"><div class="text-center mb-8 sm:mb-10"><div class="w-16 h-16 sm:w-20 sm:h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6 text-indigo-600 text-2xl sm:text-3xl shadow-inner border border-indigo-100"><i class="fas fa-user-shield"></i></div><h2 class="text-2xl sm:text-3xl font-extrabold text-slate-800">ผู้ดูแลระบบ</h2><p class="text-sm sm:text-base text-slate-500 mt-2 font-medium">จัดการระบบเช็คชื่อนักเรียน</p></div><div class="space-y-4 sm:space-y-5"><div><label class="block text-xs sm:text-sm font-bold text-slate-700 mb-2 ml-1">ชื่อผู้ใช้งาน</label><input type="text" id="adminUser" value="${rememberedUser}" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-base focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-700" placeholder="Username" autocapitalize="off" autocorrect="off"></div><div><label class="block text-xs sm:text-sm font-bold text-slate-700 mb-2 ml-1">รหัสผ่าน</label><div class="relative"><input type="password" id="adminPass" value="${rememberedPass}" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 pr-12 text-base focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-700" placeholder="••••••••" onkeyup="if(event.key === 'Enter') window.processLogin()"><button type="button" onclick="window.toggleLoginPasswordVisibility()" tabindex="-1" class="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 transition-colors"><i class="fas fa-eye" id="loginPassToggleIcon"></i></button></div></div><label class="flex items-center gap-2 pl-1 cursor-pointer select-none"><input type="checkbox" id="rememberLoginCheck" ${rememberedChecked ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"><span class="text-xs sm:text-sm font-bold text-slate-600">จดจำการเข้าสู่ระบบ</span></label><div class="pt-2 sm:pt-4 space-y-3"><button onclick="window.processLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3 sm:py-4 font-bold text-base sm:text-lg transition-all shadow-lg shadow-indigo-200 flex items-center justify-center gap-2"><i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ</button><button onclick="window.navigate('dashboard')" class="w-full bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-2xl py-3 sm:py-3.5 font-bold text-sm sm:text-base transition-colors">กลับหน้าหลัก</button></div></div></div>`;
+            if (TS.token) { navigate('dashboard'); return; }
+            document.getElementById('mainContent').innerHTML = `<div class="max-w-md mx-auto mt-8 sm:mt-16 bg-white rounded-[2rem] shadow-xl border border-slate-100 p-6 sm:p-10 transform transition-all mx-2 sm:mx-auto"><div class="text-center mb-6 sm:mb-8"><div class="w-16 h-16 sm:w-20 sm:h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-4 sm:mb-6 text-indigo-600 text-2xl sm:text-3xl shadow-inner border border-indigo-100"><i class="fas fa-right-to-bracket"></i></div><h2 class="text-2xl sm:text-3xl font-extrabold text-slate-800">เข้าสู่ระบบ</h2><p class="text-sm sm:text-base text-slate-500 mt-2 font-medium">ครู: ใช้ชื่อผู้ใช้และรหัสผ่านเดียวกับ <b>BNKAcademicHub</b></p></div><div id="loginMsg" class="hidden mb-4"></div><div class="space-y-4 sm:space-y-5"><div><label class="block text-xs sm:text-sm font-bold text-slate-700 mb-2 ml-1">ชื่อผู้ใช้งาน</label><input type="text" id="adminUser" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-base focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-700" placeholder="Username" autocomplete="username" autocapitalize="off" autocorrect="off"></div><div><label class="block text-xs sm:text-sm font-bold text-slate-700 mb-2 ml-1">รหัสผ่าน</label><div class="relative"><input type="password" id="adminPass" autocomplete="current-password" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 pr-12 text-base focus:outline-none focus:ring-4 focus:ring-indigo-500/20 focus:border-indigo-500 font-medium text-slate-700" placeholder="••••••••" onkeyup="if(event.key === 'Enter') window.processLogin()"><button type="button" onclick="window.toggleLoginPasswordVisibility()" tabindex="-1" class="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-indigo-600 transition-colors"><i class="fas fa-eye" id="loginPassToggleIcon"></i></button></div></div><label class="flex items-center gap-2 pl-1 cursor-pointer select-none"><input type="checkbox" id="rememberLoginCheck" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"><span class="text-xs sm:text-sm font-bold text-slate-600">จดจำการเข้าสู่ระบบ 14 วัน</span></label><p class="text-[11px] sm:text-xs text-slate-400 -mt-2 pl-7">เครื่องที่ใช้ร่วมกับคนอื่น ไม่ควรติ๊ก · บัญชีผู้ดูแลไม่จดจำ</p><div class="pt-2 sm:pt-3 space-y-3"><button id="loginGoBtn" onclick="window.processLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3 sm:py-4 font-bold text-base sm:text-lg transition-all shadow-lg shadow-indigo-200 flex items-center justify-center gap-2"><i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ</button><button onclick="window.navigate('dashboard')" class="w-full bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 rounded-2xl py-3 sm:py-3.5 font-bold text-sm sm:text-base transition-colors">กลับหน้าหลัก</button><p class="text-center text-[11px] sm:text-xs text-slate-400 pt-1">ลืมรหัสผ่าน? ติดต่อผู้ดูแลระบบ</p></div></div></div>`;
+            const uIn = document.getElementById('adminUser'); if (uIn) uIn.addEventListener('input', () => { const b = document.getElementById('loginGoBtn'); if (!b || !b.disabled || !loginWaitT) return; clearInterval(loginWaitT); loginWaitT = null; b.disabled = false; b.className = 'w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3 sm:py-4 font-bold text-base sm:text-lg transition-all shadow-lg shadow-indigo-200 flex items-center justify-center gap-2'; b.innerHTML = '<i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ'; loginMsg(''); try { localStorage.removeItem('bnksa_login_wait'); } catch (e) { /* ข้าม */ } }); // เปลี่ยนชื่อผู้ใช้ = เลิกนับ (การรอนับแยกตามชื่อผู้ใช้)
+            try { const wu = +localStorage.getItem('bnksa_login_wait') || 0; if (wu > Date.now()) { loginMsg('กรอกผิดหลายครั้ง กรุณารอสักครู่', true); loginWait(Math.ceil((wu - Date.now()) / 1000)); } } catch (e) { /* ข้าม */ }
+        }
+        function loginMsg(t, red) { const b = document.getElementById('loginMsg'); if (!b) return; if (!t) { b.className = 'hidden mb-4'; b.textContent = ''; return; } b.className = 'mb-4 rounded-xl border px-3 py-2.5 text-sm font-bold ' + (red ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-amber-50 border-amber-200 text-amber-800'); b.textContent = t; }
+        let loginWaitT = null;
+        function loginWait(sec) {
+            const until = Date.now() + sec * 1000; try { localStorage.setItem('bnksa_login_wait', String(until)); } catch (e) { /* ข้าม */ }
+            clearInterval(loginWaitT);
+            const fmt = (x) => { const h = Math.floor(x / 3600), m = Math.floor(x % 3600 / 60), ss = x % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'); };
+            const tick = () => {
+                const b = document.getElementById('loginGoBtn'), left = Math.ceil((until - Date.now()) / 1000);
+                if (!b) { clearInterval(loginWaitT); return; }
+                if (left <= 0) { clearInterval(loginWaitT); b.disabled = false; b.className = 'w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3 sm:py-4 font-bold text-base sm:text-lg transition-all shadow-lg shadow-indigo-200 flex items-center justify-center gap-2'; b.innerHTML = '<i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ'; loginMsg(''); try { localStorage.removeItem('bnksa_login_wait'); } catch (e) { /* ข้าม */ } return; }
+                b.disabled = true; b.className = 'w-full bg-slate-300 text-slate-600 rounded-2xl py-3 sm:py-4 font-bold text-base sm:text-lg flex items-center justify-center gap-2 cursor-not-allowed'; b.innerHTML = '<i class="fas fa-hourglass-half"></i> ลองใหม่ได้ใน ' + fmt(left);
+            };
+            tick(); loginWaitT = setInterval(tick, 1000);
         }
 
         window.toggleLoginPasswordVisibility = function() {
@@ -1549,25 +1576,33 @@
             return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
         }
         async function processLogin() {
+            const btn = document.getElementById('loginGoBtn'); if (btn && btn.disabled) return;
             const uname = document.getElementById('adminUser').value.trim();
             const pass = document.getElementById('adminPass').value;
+            if (!uname || !pass) { loginMsg('กรุณากรอกชื่อผู้ใช้และรหัสผ่าน', true); return; }
+            const keep = !!(document.getElementById('rememberLoginCheck') || {}).checked;
             const passHash = await sha256Hex(pass);
-            // [v1.71.5] ตรวจชื่อผู้ใช้/รหัสผ่านที่ Worker (หน้าเว็บไม่มีรายชื่อบัญชีและรหัสผ่านอีกต่อไป) — ชื่อผู้ใช้ไม่สนตัวพิมพ์เล็ก-ใหญ่ · บัญชีเก่าที่เก็บรหัสผ่านตรงๆ Worker เปลี่ยนเป็น hash ให้เอง
+            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังเข้าสู่ระบบ...'; }
+            // [v2.16.0] ช่องเดียว: ผู้ดูแล = ตรวจที่ Worker เหมือนเดิม · ครู = บัญชี BNKAcademicHub · กรอกผิดหลายครั้งต้องรอ (นับร่วมกับ Hub)
             let j = null;
             try {
-                const res = await fetch(GOOGLE_APP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __mode: 'login', username: uname, passHash }) });
+                const res = await fetch(GOOGLE_APP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __mode: 'tlogin', username: uname, password: pass, passHash, keep, dev: tdDevId() }) });
                 j = await res.json();
-            } catch (e) { showToast("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่", "error"); return; }
-            if (!j || j.status !== 'success' || !j.token) { showToast((j && j.message) || "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", "error"); return; }
+            } catch (e) { j = null; }
+            const reset = () => { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ'; } };
+            if (!j) { reset(); loginMsg('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่', true); return; }
+            if (j.status !== 'success') { reset(); loginMsg(j.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true); if (j.code === 'wait') loginWait(Number(j.wait) || 60); return; }
+            try { localStorage.removeItem('bnksa_login_wait'); } catch (e) { /* ข้าม */ }
+            if (j.kind === 'teacher') {
+                TS = { token: j.token, hubId: j.teacher.hubId, name: j.teacher.name, keep: !!j.keep }; tdSaveSess();
+                TD.tab = 't'; TD.day = null; TD.st = {}; TD.subs = null; lastActivityTime = Date.now();
+                tdHeader(); showToast('เข้าสู่ระบบแล้ว — ' + j.teacher.name); navigate('dashboard'); return;
+            }
+            if (TS.token) { TS = { token: '', hubId: '', name: '', keep: false }; tdSaveSess(); }
             adminToken = j.token;
             settings.users = Array.isArray(j.users) ? j.users : [];
             isAdmin = true; currentUser = { id: j.user.id, username: j.user.username, name: j.user.name, role: j.user.role };
-            const remember = document.getElementById('rememberLoginCheck').checked;
-            try {
-                if (remember) localStorage.setItem('bnksa_remember_login', JSON.stringify({ u: uname, p: pass }));
-                else localStorage.removeItem('bnksa_remember_login');
-            } catch (e) {}
-            document.getElementById('btnAdminLogin').classList.add('hidden'); document.getElementById('btnAdminPanel').classList.remove('hidden'); document.getElementById('btnAdminLogout').classList.remove('hidden'); updateCurrentUserBadge(); showToast("เข้าสู่ระบบสำเร็จ");
+            document.getElementById('btnAdminLogin').classList.add('hidden'); document.getElementById('btnAdminPanel').classList.remove('hidden'); document.getElementById('btnAdminLogout').classList.remove('hidden'); updateCurrentUserBadge(); tdHeader(); showToast("เข้าสู่ระบบสำเร็จ");
             logAction('เข้าสู่ระบบ', `เข้าสู่ระบบด้วยบัญชีเจ้าหน้าที่`, 'account');
             navigate('admin');
         }
@@ -1654,6 +1689,233 @@
             if (!el) return;
             smoothHeight(el, () => { el.innerHTML = html; el.classList.remove('dt-fade'); void el.offsetWidth; el.classList.add('dt-fade'); });
         };
+        // ======================================================================
+        // [v2.16.0] ครูเข้าสู่ระบบด้วยบัญชี BNKAcademicHub — สอนวันนี้ / วิชาของฉัน / สอนแทน / ทุกห้อง
+        //   บัตรผ่านครูเก็บในเครื่อง (bnksa_tsess) · จดจำ 14 วัน (ต่ออายุทุกครั้งที่เปิดใช้) · ไม่จดจำ = ออกเองเมื่อไม่ใช้งาน 60 นาที
+        //   ไม่เข้าสู่ระบบก็ยังเช็คชื่อได้เหมือนเดิม (จนกว่าผู้ดูแลจะเปิด "บังคับเข้าสู่ระบบก่อนบันทึก")
+        // ======================================================================
+        const TD = { tab: 't', day: null, st: {}, stAt: 0, stKey: '', subs: null, subsAt: 0, busy: false };
+        function tdSaveSess() { try { if (TS.token) localStorage.setItem('bnksa_tsess', JSON.stringify(TS)); else localStorage.removeItem('bnksa_tsess'); } catch (e) { /* ข้าม */ } }
+        function tdDevId() { try { let v = localStorage.getItem('bnksa_dev_id'); if (!v || v.length < 16) { v = Array.from(crypto.getRandomValues(new Uint8Array(12))).map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('bnksa_dev_id', v); } return v; } catch (e) { return ''; } }
+        async function tdPost(body, timeoutMs) {
+            const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
+            try { const r = await fetch(GOOGLE_APP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: ctrl.signal }); return await r.json(); }
+            catch (e) { return null; } finally { clearTimeout(tm); }
+        }
+        function tdMe() { if (!TS.token) return null; return teachers.find(t => t.hubId && t.hubId === TS.hubId) || teachers.find(t => t.name === TS.name) || null; }
+        function tdInitial(n) { const s = String(n || '').replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.|ดร\.)\s*/, '').trim(); return s ? s.charAt(0) : 'ค'; }
+        function tdHeader() {
+            const login = document.getElementById('btnAdminLogin'); let chip = document.getElementById('btnTeacher');
+            if (!chip && login) { chip = document.createElement('button'); chip.id = 'btnTeacher'; chip.type = 'button'; chip.className = 'hidden td-chip'; chip.onclick = (e) => { e.stopPropagation(); tdMenu(); }; login.parentElement.insertBefore(chip, login); }
+            if (!chip) return;
+            const on = !!TS.token && !isAdmin;
+            chip.classList.toggle('hidden', !on);
+            if (on) { chip.innerHTML = `<span class="td-av">${escapeHtmlText(tdInitial(TS.name))}</span><span class="td-cn">${escapeHtmlText(String(TS.name || '').replace(/^(นาย|นางสาว|นาง)\s*/, ''))}</span><i class="fas fa-chevron-down" style="font-size:10px"></i>`; if (login) login.classList.add('hidden'); }
+            else if (login && !isAdmin) login.classList.remove('hidden');
+        }
+        function tdMenu() {
+            let m = document.getElementById('tdMenu'); if (m) { m.remove(); return; }
+            const chip = document.getElementById('btnTeacher'); if (!chip) return; const r = chip.getBoundingClientRect();
+            m = document.createElement('div'); m.id = 'tdMenu'; m.className = 'td-menu';
+            m.style.top = (r.bottom + 8) + 'px'; m.style.right = Math.max(8, innerWidth - r.right) + 'px';
+            m.innerHTML = `<div class="h">${escapeHtmlText(TS.name || '')}<small>บัญชี BNKAcademicHub${TS.keep ? ' · จำไว้ 14 วัน' : ''}</small></div><button type="button" data-a="t"><i class="fas fa-calendar-day"></i> สอนวันนี้ / วิชาของฉัน</button><button type="button" data-a="o" class="r"><i class="fas fa-right-from-bracket"></i> ออกจากระบบ</button>`;
+            m.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; m.remove(); if (b.dataset.a === 't') { TD.tab = 't'; navigate('dashboard'); } else tdLogout(true); };
+            document.body.appendChild(m);
+            setTimeout(() => document.addEventListener('click', function cl(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', cl); } }), 0);
+        }
+        function tdLogout(ask, msg) {
+            const go = () => { TS = { token: '', hubId: '', name: '', keep: false }; tdSaveSess(); TD.st = {}; TD.subs = null; tdHeader(); if (msg) showToast(msg, 'error'); else showToast('ออกจากระบบแล้ว'); const v = (history.state || {}).view; if (!v || v === 'dashboard') renderDashboard(); };
+            if (ask) showConfirm('ออกจากระบบ', 'ออกจากระบบบัญชีครูบนเครื่องนี้ใช่หรือไม่?', go); else go();
+        }
+        window.__tdExpired = () => { if (TS.token) tdLogout(false, 'บัญชีใช้งานไม่ได้แล้ว หรือมีการเปลี่ยนรหัสผ่าน — กรุณาเข้าสู่ระบบใหม่'); };
+        async function tdBoot() {
+            try { localStorage.removeItem('bnksa_remember_login'); } catch (e) { /* [v2.16.0] เลิกเก็บรหัสผ่านในเครื่อง */ }
+            tdHeader();
+            if (!TS.token) return;
+            const j = await tdPost({ __mode: 'tme', __ttoken: TS.token });
+            if (!j) return; // ออฟไลน์ — ใช้ค่าเดิม
+            if (j.status !== 'success') { tdLogout(false, 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
+            TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader();
+        }
+        // ไม่จดจำ = ออกเองเมื่อไม่ใช้งาน 60 นาที
+        setInterval(() => { if (TS.token && !TS.keep && Date.now() - lastActivityTime > 60 * 60 * 1000) tdLogout(false, 'ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานเกิน 60 นาที'); }, 60000);
+
+        // ---------- หน้าแรก: การ์ดครู ----------
+        const TD_DAYC = { 1: 'bg-yellow-500 border-yellow-500', 2: 'bg-pink-500 border-pink-500', 3: 'bg-green-600 border-green-600', 4: 'bg-orange-500 border-orange-500', 5: 'bg-sky-500 border-sky-500' };
+        const TD_SHORT = ['', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.', 'อา.'];
+        function tdView() { try { const v = localStorage.getItem('bnksa_td_view'); if (v === 'B' || v === 'C') return v; } catch (e) { /* ข้าม */ } return innerWidth < 768 ? 'B' : 'C'; }
+        function tdWeek() {
+            const now = new Date(), dow = now.getDay() || 7, todayHol = getHolidayForDate(localDateStr());
+            const wkEnd = dow >= 6 && !(todayHol && todayHol.type === 'makeup');
+            const mon = new Date(now); mon.setDate(now.getDate() - (dow - 1)); if (wkEnd) mon.setDate(mon.getDate() + 7);
+            const dateOf = (i) => { const d = new Date(mon); d.setDate(mon.getDate() + i - 1); return d; };
+            return { wkEnd, today: wkEnd ? 1 : Math.min(dow, 5), dateOf };
+        }
+        function tdMySubs(me) { return me ? activeSubjects().filter(s => teachesSubj(s, me.name)) : []; }
+        function tdAdvRooms(me) {
+            const out = []; if (!me) return out;
+            for (let i = 1; i <= 6; i++) { const c = (settings.roomCounts || {})['m' + i] || 0; for (let j = 1; j <= c; j++) { const id = `m${i}_${j}`; const a = getRoomAdvisors(id); if (Array.isArray(a) && a.some(x => String(x || '').trim() === me.name)) out.push(id); } }
+            return out;
+        }
+        function tdSlotsFor(me, ds) {
+            const eff = getEffectiveDayOfWeek(ds), my = tdMySubs(me), subsToday = ((TD.subs && TD.subs.items) || []).filter(x => x.date === ds);
+            return slotsOn(ds).map(slot => {
+                if (slot.period === -1) return { slot, lunch: true, items: [] };
+                const items = [];
+                my.forEach(s => { if (effSched(s, ds).some(sch => parseInt(sch.day) === eff && parseInt(sch.period) === slot.period)) items.push({ s, sub: null }); });
+                subsToday.filter(x => x.period === slot.period).forEach(x => { const s = subjects.find(y => y.id === x.subjectId); if (s && !items.some(i => i.s.id === s.id)) items.push({ s, sub: x }); });
+                return { slot, items };
+            });
+        }
+        function tdCountDay(me, ds) { const h = getHolidayForDate(ds); if (h && h.type !== 'makeup') return 0; return tdSlotsFor(me, ds).reduce((n, r) => n + r.items.length, 0); }
+        function tdNowSlot(ds, slot) {
+            if (ds !== localDateStr()) return false;
+            const m = /^(\d{1,2})[.:](\d{2})-(\d{1,2})[.:](\d{2})$/.exec(String(slot.time || '')); if (!m) return false;
+            const d = new Date(), cur = d.getHours() * 60 + d.getMinutes(); return cur >= (+m[1]) * 60 + (+m[2]) && cur < (+m[3]) * 60 + (+m[4]);
+        }
+        async function tdLoadStatus(keys) {
+            const sig = keys.map(k => k.join('|')).sort().join(',');
+            if (!keys.length || (sig === TD.stKey && Date.now() - TD.stAt < 45000)) return false;
+            TD.stKey = sig; TD.stAt = Date.now();
+            const j = await tdPost({ __mode: 'day_status', __ttoken: TS.token, keys });
+            if (j && j.code === 'tauth') { window.__tdExpired(); return false; }
+            if (!j || j.status !== 'success') return false;
+            Object.assign(TD.st, j.st || {}); return true;
+        }
+        async function tdLoadSubs() {
+            if (TD.subs && Date.now() - TD.subsAt < 5 * 60000) return false;
+            const j = await tdPost({ __mode: 't_subs', __ttoken: TS.token });
+            if (j && j.code === 'tauth') { window.__tdExpired(); return false; }
+            TD.subsAt = Date.now(); TD.subs = j && j.status === 'success' ? { enabled: !!j.enabled, items: Array.isArray(j.items) ? j.items : [] } : { enabled: false, items: [] };
+            return true;
+        }
+        function tdBtn(s, period, ds, locked, lockTxt) {
+            if (isClubSubject(s)) return `<button onclick="window.navigate('club_list')" class="w-full bg-teal-600 hover:bg-teal-700 text-white py-1 sm:py-1.5 rounded-full text-[9px] sm:text-sm font-bold whitespace-nowrap"><i class="fas fa-users"></i> ชุมนุม</button>`;
+            if (locked) return `<button disabled class="w-full bg-slate-100 text-slate-400 py-1 sm:py-1.5 rounded-full text-[9px] sm:text-sm font-bold cursor-not-allowed whitespace-nowrap"><i class="fas fa-lock"></i> <span>${lockTxt || 'ล็อคแล้ว'}</span></button>`;
+            const st = TD.st[`${s.id}|${period}|${ds}`], go = `window.navigate('attendance', {subjectId: '${s.id}', period: ${period}, date: '${ds}'})`;
+            if (st) return `<button onclick="${go}" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-1 sm:py-1.5 px-1 rounded-xl sm:rounded-2xl shadow-sm flex flex-col items-center justify-center leading-tight"><span class="flex items-center gap-1 text-[9px] sm:text-sm font-extrabold whitespace-nowrap"><i class="fas fa-check"></i> เช็คแล้ว ${st.p}/${st.n}</span><span class="flex items-center gap-1 text-[8px] sm:text-[11px] font-bold text-emerald-100 whitespace-nowrap"><i class="fas fa-pen text-[7px] sm:text-[9px]"></i> แตะเพื่อแก้ไข</span></button>`;
+            return `<button onclick="${go}" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-1 sm:py-1.5 pl-1 sm:pl-1.5 pr-2.5 sm:pr-3.5 rounded-full text-[9px] sm:text-sm font-bold shadow-sm whitespace-nowrap flex items-center justify-center gap-1 sm:gap-1.5"><span class="w-4 h-4 sm:w-5 sm:h-5 bg-white text-indigo-600 rounded-full flex items-center justify-center shrink-0 text-[8px] sm:text-xs"><i class="fas fa-check"></i></span><span>เริ่มเช็คชื่อ</span></button>`;
+        }
+        const tdPer = (slot, dim) => `<td class="p-1.5 sm:p-3 lg:p-5 text-center bg-slate-50/50"><div class="font-black ${dim ? 'text-slate-400' : 'text-slate-700'} text-sm sm:text-lg leading-none">${periodLabel(slot.period)}</div><div class="font-bold ${dim ? 'text-slate-300' : 'text-slate-400'} font-mono text-[8px] sm:text-xs mt-0.5">${String(slot.time || '').split('-')[0]}</div></td>`;
+        function tdTodayHtml(me) {
+            const wk = tdWeek(); if (!TD.day || TD.day > 5) TD.day = wk.today;
+            const ds = localDateStr(wk.dateOf(TD.day)), view = tdView(), hol = getHolidayForDate(ds), isHol = hol && hol.type !== 'makeup';
+            let h = `<div class="td-hd"><h3 class="text-lg sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2 flex-wrap"><i class="fas fa-chalkboard-user text-blue-500"></i> สอนวันนี้ <span class="text-xs sm:text-base font-black bg-indigo-50 text-indigo-700 border-indigo-200 border px-2.5 py-1 rounded-full">${wk.dateOf(TD.day).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${wk.wkEnd ? ' (ดูล่วงหน้า)' : ''}</span></h3>`;
+            h += `<div class="td-tg" role="group" aria-label="มุมมอง"><button type="button" class="${view === 'B' ? 'on' : ''}" onclick="window.tdSetView('B')"><i class="fas fa-list"></i> เฉพาะคาบที่สอน</button><button type="button" class="${view === 'C' ? 'on' : ''}" onclick="window.tdSetView('C')"><i class="fas fa-table-list"></i> เต็มวัน</button></div></div>`;
+            h += `<div class="flex overflow-x-auto gap-1.5 sm:gap-2 mb-4">` + [1, 2, 3, 4, 5].map(i => { const d = wk.dateOf(i), dsi = localDateStr(d), n = tdCountDay(me, dsi), on = i === TD.day;
+                return `<button onclick="window.tdSetDay(${i})" class="px-2 sm:px-3 lg:px-5 py-1.5 sm:py-2 rounded-lg border font-bold whitespace-nowrap flex flex-col items-center justify-center gap-0.5 flex-1 ${on ? TD_DAYC[i] + ' text-white shadow-md' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}"><span class="text-[8px] sm:text-[10px] font-medium opacity-80 leading-none">${d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}</span><span class="text-[10px] sm:text-sm leading-none">${on && i === wk.today && !wk.wkEnd ? '<i class="fas fa-check-circle"></i> ' : ''}${daysLabel[i - 1].replace('วัน', '')}</span><span class="text-[8px] sm:text-[10px] font-bold opacity-80 leading-none">${n ? n + ' คาบ' : '-'}</span></button>`; }).join('') + `</div>`;
+            const adv = tdAdvRooms(me);
+            if (adv.length) h += `<div class="td-hr">${adv.map(r => `<div class="td-hrr"><span class="td-hri"><i class="fas fa-house-user"></i></span><span class="flex-1 min-w-0"><b>ห้องที่ปรึกษา ${formatRoomName(r)}</b><small>แตะเปิดห้อง · เช็คชื่อ / บันทึกโฮมรูม</small></span><button type="button" onclick="window.navigate('classroom', {roomId: '${r}'})">เปิดห้อง</button></div>`).join('')}</div>`;
+            if (isHol) return h + `<div class="text-center py-8 text-slate-400"><i class="fas fa-umbrella-beach text-4xl mb-3 opacity-50"></i><div class="font-bold text-slate-500">${escapeHtmlText(hol.name || hol.label || 'วันหยุด')}</div></div>`;
+            const rows = tdSlotsFor(me, ds), keys = [];
+            let body = '', any = false;
+            rows.forEach(r => {
+                if (r.lunch) { if (view === 'C') body += `<tr class="bg-amber-50/70 border-y border-amber-100"><td class="p-1.5 sm:p-3 lg:p-5 text-center font-bold text-amber-600 bg-amber-100/50 text-[9px] sm:text-base"><i class="fas fa-utensils"></i></td><td class="p-1.5 sm:p-3 lg:p-5 font-black text-amber-700 text-center tracking-widest text-[11px] sm:text-lg" colspan="3">${r.slot.name || 'พักกลางวัน'}</td></tr>`; return; }
+                if (!r.items.length) { if (view === 'C') body += `<tr>${tdPer(r.slot, true)}<td class="p-1.5 sm:p-3 lg:p-5 text-slate-300 font-medium italic text-[9px] sm:text-sm" colspan="3">- ว่าง -</td></tr>`; return; }
+                r.items.forEach(({ s, sub }) => {
+                    any = true; keys.push([s.id, r.slot.period, ds]);
+                    const locked = wk.wkEnd || isAttendanceEntryLocked(s.term, s.year), now = tdNowSlot(ds, r.slot), st = TD.st[`${s.id}|${r.slot.period}|${ds}`];
+                    const note = now ? '<div class="td-rs" style="color:#4f46e5">● สอนอยู่</div>' : (!st && ds <= localDateStr() && !locked && !isClubSubject(s) ? '<div class="td-rs">ยังไม่เช็ค</div>' : '');
+                    body += `<tr class="${now ? 'td-now' : (sub ? 'td-subr' : '')} hover:bg-indigo-50/40 transition-colors">${tdPer(r.slot, false)}<td class="p-1.5 sm:p-3 lg:p-5 min-w-0"><div class="font-extrabold text-blue-700 text-[11px] sm:text-lg leading-tight break-words">${escapeHtmlText(s.name)}</div>${sub ? `<span class="td-sub"><i class="fas fa-people-arrows"></i> สอนแทน ${escapeHtmlText(sub.absent || '')}</span>` : (s.code ? `<div class="text-[8px] sm:text-xs font-bold text-slate-400 mt-1 uppercase bg-slate-100 inline-block px-1 sm:px-1.5 py-0.5 rounded border border-slate-200 truncate max-w-full">${escapeHtmlText(s.code)}</div>` : '')}</td><td class="p-1.5 sm:p-3 lg:p-5 min-w-0"><span class="td-rm">${formatRoomName(s.roomId)}</span>${note}</td><td class="p-1 sm:p-3 lg:p-5">${tdBtn(s, r.slot.period, ds, locked, wk.wkEnd ? 'ยังไม่ถึงวัน' : '')}</td></tr>`;
+                });
+            });
+            if (!any && view === 'B') return h + `<div class="text-center py-8 text-slate-400"><i class="fas fa-mug-hot text-4xl mb-3 opacity-50"></i><div class="font-bold text-slate-500">วันนี้ไม่มีคาบสอน</div><div class="text-xs mt-1">แตะวันอื่นด้านบน หรือดูแท็บ "วิชาของฉัน"</div></div>`;
+            h += `<div class="rounded-xl border border-slate-200 shadow-sm w-full overflow-hidden"><table class="w-full text-left border-collapse table-fixed"><colgroup><col style="width:14%"><col style="width:36%"><col style="width:19%"><col style="width:31%"></colgroup><thead><tr class="bg-slate-50 text-slate-700 text-[9px] sm:text-sm border-b-2 border-slate-200 uppercase tracking-wider"><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold text-center">คาบ</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold">วิชา / กิจกรรม</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold">ห้อง</th><th class="p-1.5 sm:p-3 lg:p-5 font-extrabold text-center">จัดการ</th></tr></thead><tbody class="divide-y divide-slate-100">${body}</tbody></table></div>`;
+            if (view === 'B') h += `<p class="td-tip"><i class="fas fa-circle-info"></i> แสดงเฉพาะคาบที่สอน · กด "เต็มวัน" เพื่อดูทุกคาบ</p>`;
+            if (keys.length) tdLoadStatus(keys).then(ch => { if (ch) tdRefresh(); });
+            return h;
+        }
+        function tdSubjectsHtml(me) {
+            const my = tdMySubs(me).filter(s => !s.systemType), ds = localDateStr(), g = {};
+            my.forEach(s => { const k = (s.code || '') + '|' + s.name; (g[k] = g[k] || []).push(s); });
+            const keys = Object.keys(g).sort();
+            let h = `<div class="td-hd"><h3 class="text-lg sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-book-open text-teal-600"></i> วิชาของฉัน <span class="text-xs sm:text-base font-black bg-teal-50 text-teal-700 border-teal-200 border px-2.5 py-1 rounded-full">${keys.length} วิชา · ${my.length} ห้อง</span></h3></div>`;
+            if (!keys.length) return h + `<div class="text-center py-8 text-slate-400 font-bold">ยังไม่มีวิชาที่สอนในภาคเรียนนี้</div>`;
+            h += keys.map(k => { const L = g[k].sort((a, b) => a.roomId.localeCompare(b.roomId)); const s0 = L[0]; const per = L.reduce((n, s) => Math.max(n, schedAt(s, ds).length), 0);
+                return `<div class="td-subj"><div class="h"><b>${escapeHtmlText(s0.name)}${s0.code ? ` <small>${escapeHtmlText(s0.code)}</small>` : ''}</b><span>${per} คาบ/สัปดาห์</span></div><div class="td-chips">${L.map(s => `<button type="button" onclick="window.navigate('classroom', {roomId: '${s.roomId}'})">${formatRoomName(s.roomId)} <small>${schedAt(s, ds).map(x => TD_SHORT[parseInt(x.day)] + periodLabel(x.period)).join(' · ')}</small></button>`).join('')}</div></div>`; }).join('');
+            return h + `<p class="td-tip"><i class="fas fa-hand-pointer"></i> แตะห้องเพื่อเปิดตารางเรียนของห้องนั้น</p>`;
+        }
+        function tdSubsHtml() {
+            const L = (TD.subs && TD.subs.items) || [], today = localDateStr();
+            const groups = [['วันนี้', L.filter(x => x.date === today)], ['คาบถัดไป', L.filter(x => x.date > today)], ['ที่ผ่านมา', L.filter(x => x.date < today).reverse().slice(0, 20)]];
+            const keys = L.filter(x => x.date <= today).slice(-40).map(x => [x.subjectId, x.period, x.date]);
+            let h = `<div class="td-hd"><h3 class="text-lg sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-people-arrows" style="color:#ea580c"></i> สอนแทน <span class="text-xs sm:text-base font-black bg-orange-50 text-orange-700 border-orange-200 border px-2.5 py-1 rounded-full">ที่ได้รับมอบหมาย ${L.filter(x => x.date >= today).length} คาบ</span></h3></div>`;
+            if (!L.length) return h + `<div class="text-center py-8 text-slate-400 font-bold">ยังไม่มีคาบสอนแทน</div>`;
+            groups.forEach(([t, G]) => { if (!G.length) return; h += `<div class="td-sday">${t}</div>` + G.map(x => { const d = new Date(x.date + 'T00:00:00'), s = subjects.find(y => y.id === x.subjectId), slot = slotsOn(x.date).find(sl => sl.period === x.period) || { time: '' }, st = TD.st[`${x.subjectId}|${x.period}|${x.date}`];
+                let btn;
+                if (!s) btn = `<button disabled class="td-scb off">ไม่พบวิชา</button>`;
+                else if (x.date > today) btn = `<button disabled class="td-scb off">${d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' })}</button>`;
+                else btn = `<button class="td-scb${st ? ' ok' : ''}" onclick="window.navigate('attendance', {subjectId: '${x.subjectId}', period: ${x.period}, date: '${x.date}'})">${st ? `<i class="fas fa-check"></i> เช็คแล้ว ${st.p}/${st.n}` : 'เริ่มเช็คชื่อ'}</button>`;
+                return `<div class="td-sc${st ? ' done' : ''}"><div class="td-scp"><b>${periodLabel(x.period)}</b><small>${String(slot.time || '').split('-')[0]}</small></div><div class="td-scm"><b>${escapeHtmlText(x.name || (s && s.name) || '')}${x.code ? ` <small>${escapeHtmlText(x.code)}</small>` : ''}</b><span><span class="td-rm">${escapeHtmlText(x.room || formatRoomName(x.roomId))}</span> แทน <b>${escapeHtmlText(x.absent || '-')}</b> · ${escapeHtmlText(x.leave || '')}${x.date < today ? ' · ' + d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}</span></div>${btn}</div>`; }).join(''); });
+            if (keys.length) tdLoadStatus(keys).then(ch => { if (ch) tdRefresh(); });
+            return h + `<p class="td-tip"><i class="fas fa-circle-info"></i> รายการจากระบบสอนแทนใน BNKAcademicHub · ไม่แสดงรายละเอียดการลา</p>`;
+        }
+        function tdCardHtml() {
+            const me = tdMe(), subsOn = !!(TD.subs && TD.subs.enabled), today = localDateStr();
+            if (!me && TD.tab !== 'r') TD.tab = 'r';
+            if (TD.tab === 's' && !subsOn) TD.tab = 't';
+            const nSub = subsOn ? TD.subs.items.filter(x => x.date >= today).length : 0;
+            const tabs = [['t', 'สอนวันนี้', 'fa-calendar-day', '#4f46e5'], ['a', 'วิชาของฉัน', 'fa-book-open', '#0d9488']].concat(subsOn ? [['s', 'สอนแทน', 'fa-people-arrows', '#ea580c']] : []).concat([['r', 'ทุกห้อง', 'fa-school', '#475569']]);
+            let h = `<div class="td-who"><span class="td-av">${escapeHtmlText(tdInitial(TS.name))}</span><span class="min-w-0"><b>${escapeHtmlText(TS.name)}</b> · ภาคเรียนที่ ${escapeHtmlText(String(settings.term || ''))}/${escapeHtmlText(String(settings.year || ''))}</span></div>`;
+            if (!me) h += `<div class="td-warn"><i class="fas fa-triangle-exclamation"></i> ยังไม่พบชื่อ "${escapeHtmlText(TS.name)}" ในรายชื่อครูของเว็บเช็คชื่อ — แจ้งผู้ดูแลให้ผูกชื่อครูกับบัญชี BNKAcademicHub</div>`;
+            h += `<div class="td-tabs" style="--n:${tabs.length}">${tabs.map(([k, n, ic, c]) => `<button type="button" class="${TD.tab === k ? 'on' : ''}" style="--c:${c}" onclick="window.tdSetTab('${k}')" ${!me && k !== 'r' ? 'disabled' : ''}><i class="fas ${ic}"></i><span>${n}</span>${k === 's' && nSub ? `<em>${nSub}</em>` : ''}</button>`).join('')}</div>`;
+            h += `<div id="tdBody">${TD.tab === 't' ? tdTodayHtml(me) : TD.tab === 'a' ? tdSubjectsHtml(me) : TD.tab === 's' ? tdSubsHtml() : '<p class="td-tip" style="margin:0"><i class="fas fa-arrow-down"></i> เลือกห้องเรียนด้านล่าง</p>'}</div>`;
+            return h;
+        }
+        function tdRefresh() {
+            const host = document.getElementById('tdHost'); if (!host) return;
+            if (!TS.token || isAdmin) { host.innerHTML = ''; host.className = ''; const rest = document.getElementById('dashRest'); if (rest) rest.classList.remove('hidden'); return; }
+            host.className = 'td-card bg-white rounded-2xl sm:rounded-3xl shadow-sm border border-slate-200 p-3 sm:p-6 mb-6 sm:mb-10';
+            host.innerHTML = tdCardHtml();
+            const rest = document.getElementById('dashRest'); if (rest) rest.classList.toggle('hidden', TD.tab !== 'r');
+        }
+        function tdMount() {
+            TD.stAt = 0; // กลับมาหน้าแรก (เช่น หลังบันทึกเช็คชื่อ) = ดึงสถานะคาบใหม่
+            tdCss(); tdHeader(); tdRefresh();
+            if (TS.token && !isAdmin) tdLoadSubs().then(ch => { if (ch) tdRefresh(); });
+        }
+        window.tdSetTab = (k) => { TD.tab = k; tdRefresh(); };
+        window.tdSetDay = (i) => { TD.day = i; tdRefresh(); };
+        window.tdSetView = (v) => { try { localStorage.setItem('bnksa_td_view', v); } catch (e) { /* ข้าม */ } tdRefresh(); };
+        function tdCss() {
+            if (document.getElementById('tdCss')) return; const st = document.createElement('style'); st.id = 'tdCss';
+            st.textContent = `
+.td-chip{display:flex;align-items:center;gap:7px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font-weight:800;font-size:13px;padding:5px 10px 5px 5px;border-radius:12px;max-width:200px}.td-chip.hidden{display:none}.td-chip .td-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-av{width:30px;height:30px;border-radius:9px;background:#4f46e5;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.td-menu{position:fixed;z-index:120;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.18);width:250px;padding:6px}.td-menu .h{padding:10px 12px;font-weight:800;color:#0f172a;border-bottom:1px solid #f1f5f9}.td-menu .h small{display:block;font-weight:600;color:#94a3b8;font-size:11.5px}
+.td-menu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border-radius:9px;font-weight:700;font-size:14px;color:#334155}.td-menu button:hover{background:#f1f5f9}.td-menu button.r{color:#dc2626}
+.td-who{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px;color:#475569}.td-who b{color:#0f172a}
+.td-warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:12px}
+.td-tabs{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:8px;margin-bottom:16px}.td-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border-radius:16px;border:2px solid #e2e8f0;background:#fff;color:#475569;font-weight:800;font-size:14px;transition:all .15s}
+.td-tabs button i{font-size:20px;color:var(--c)}.td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 6px 16px -4px var(--c)}.td-tabs button.on i{color:#fff}.td-tabs button:disabled{opacity:.45}
+.td-tabs em{position:absolute;top:-7px;right:-4px;font-style:normal;background:#ef4444;color:#fff;font-size:11px;font-weight:900;min-width:20px;height:20px;padding:0 5px;border-radius:99px;display:grid;place-items:center;border:2px solid #fff}
+.td-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.td-tg{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px}.td-tg button{padding:6px 11px;border-radius:8px;font-weight:800;font-size:12.5px;color:#64748b;white-space:nowrap}.td-tg button.on{background:#fff;color:#4f46e5;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.td-hr{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}.td-hrr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:#f0fdf4;border:1px solid #bbf7d0}.td-hri{width:34px;height:34px;border-radius:10px;background:#16a34a;color:#fff;display:grid;place-items:center;flex:none}
+.td-hrr b{display:block;color:#14532d;font-size:14px}.td-hrr small{color:#166534;font-size:12px}.td-hrr button{background:#fff;border:1px solid #86efac;color:#15803d;font-weight:800;font-size:13px;padding:6px 12px;border-radius:99px;flex:none}
+.td-rm{display:inline-block;font-weight:900;color:#1e40af;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:2px 8px;font-size:14px;white-space:nowrap}.td-rs{font-size:11px;font-weight:800;color:#d97706;margin-top:4px;white-space:nowrap}
+tr.td-now td{background:#eef2ff!important}tr.td-now td:first-child{box-shadow:inset 4px 0 0 #4f46e5}tr.td-subr td{background:#fffbf5}
+.td-sub{display:inline-block;margin-top:4px;font-size:10.5px;font-weight:800;color:#c2410c;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:1px 6px}
+.td-tip{font-size:12px;color:#94a3b8;margin-top:10px;font-weight:600}
+.td-subj{border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px;margin-bottom:8px}.td-subj .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.td-subj .h b{font-size:15.5px;color:#1d4ed8}.td-subj .h b small{font-size:11.5px;color:#94a3b8;margin-left:4px}.td-subj .h span{color:#64748b;font-size:12px;font-weight:700;white-space:nowrap}
+.td-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.td-chips button{border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font-weight:800;font-size:13px;padding:6px 11px;border-radius:10px}.td-chips small{font-weight:600;color:#6366f1;margin-left:4px}
+.td-sday{font-size:12.5px;font-weight:800;color:#64748b;margin:12px 2px 6px}
+.td-sc{display:flex;align-items:center;gap:12px;border:1px solid #fed7aa;background:#fff;border-left:4px solid #ea580c;border-radius:12px;padding:10px 12px;margin-bottom:8px}.td-sc.done{border-color:#e2e8f0;border-left-color:#16a34a}
+.td-scp{width:44px;text-align:center;flex:none}.td-scp b{display:block;font-size:19px;color:#334155;line-height:1}.td-scp small{font-size:10px;color:#94a3b8;font-family:monospace}
+.td-scm{flex:1;min-width:0}.td-scm>b{display:block;color:#1d4ed8;font-size:15px}.td-scm>b small{font-size:11px;color:#94a3b8;margin-left:4px}.td-scm>span{font-size:12.5px;color:#64748b}.td-scm>span b{color:#334155;white-space:nowrap}
+.td-scb{flex:none;background:#4f46e5;color:#fff;border-radius:99px;padding:7px 12px;font-weight:800;font-size:12.5px;white-space:nowrap}.td-scb.off{background:#f1f5f9;color:#94a3b8}.td-scb.ok{background:#16a34a}
+html.dark .td-chip{background:rgba(99,102,241,.18);border-color:#4338ca;color:#c7d2fe}html.dark .td-menu{background:#1e293b;border-color:#334155}html.dark .td-menu .h{color:#f1f5f9;border-color:#334155}html.dark .td-menu button{color:#e2e8f0}html.dark .td-menu button:hover{background:#334155}
+html.dark .td-who{color:#94a3b8}html.dark .td-who b{color:#f1f5f9}html.dark .td-tabs button{background:#0f172a;border-color:#334155;color:#cbd5e1}html.dark .td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff}html.dark .td-tabs em{border-color:#0f172a}
+html.dark .td-tg{background:#0f172a}html.dark .td-tg button{color:#94a3b8}html.dark .td-tg button.on{background:#334155;color:#c7d2fe}
+html.dark .td-hrr{background:rgba(22,163,74,.12);border-color:#14532d}html.dark .td-hrr b{color:#86efac}html.dark .td-hrr small{color:#4ade80}html.dark .td-hrr button{background:transparent}
+html.dark .td-rm{background:rgba(59,130,246,.15);border-color:#1e3a8a;color:#93c5fd}html.dark tr.td-now td{background:rgba(99,102,241,.18)!important}html.dark tr.td-subr td{background:rgba(234,88,12,.08)}html.dark .td-sub{background:rgba(234,88,12,.15);border-color:#9a3412;color:#fdba74}
+html.dark .td-subj{border-color:#334155}html.dark .td-subj .h b{color:#93c5fd}html.dark .td-chips button{background:rgba(99,102,241,.15);border-color:#4338ca;color:#c7d2fe}
+html.dark .td-sc{background:#0f172a;border-color:#7c2d12}html.dark .td-sc.done{border-color:#334155}html.dark .td-scp b{color:#e2e8f0}html.dark .td-scm>span b{color:#e2e8f0}html.dark .td-scb.off{background:#1e293b;color:#64748b}html.dark .td-warn{background:rgba(245,158,11,.12);border-color:#78350f;color:#fcd34d}
+@media(max-width:640px){.td-tabs{gap:6px}.td-tabs button{font-size:12px;padding:10px 2px}.td-tabs button i{font-size:18px}.td-tg{width:100%}.td-tg button{flex:1}.td-rm{font-size:12px;padding:1px 5px}.td-sc{flex-wrap:wrap}.td-scb{margin-left:56px}.td-chip .td-cn{display:none}.td-chip{padding:4px}}`;
+            document.head.appendChild(st);
+        }
+        setTimeout(tdBoot, 0);
+
         function renderDashboard() {
             if(isAdmin) { document.getElementById('btnAdminLogin').classList.add('hidden');
                 document.getElementById('btnAdminPanel').classList.remove('hidden'); document.getElementById('btnAdminLogout').classList.remove('hidden'); }
@@ -1674,7 +1936,7 @@
             const stCfg = termStatusCardConfig(getTermStatus(viewTerm(), settings.year));
             const justSwitched = !!window.__justSwitchedTerm; window.__justSwitchedTerm = false;
             let html = buildExternalLinksHtml() + `<div id="termStatusCard" class="mb-6 sm:mb-8 ${stCfg.wrap} border-2 rounded-2xl sm:rounded-3xl p-4 sm:p-6 transition-all ${justSwitched ? 'term-switch-flash term-switch-ring' : ''}"><div class="flex flex-col items-center text-center gap-1.5"><div class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white shadow-sm flex items-center justify-center relative"><span class="absolute top-0 right-0 inline-flex h-3 w-3 rounded-full ${stCfg.dot}"></span><i class="fas ${stCfg.icon} ${stCfg.iconCls} text-xl sm:text-2xl"></i></div><p class="font-extrabold text-sm sm:text-lg ${stCfg.textCls}">${stCfg.text}</p><p class="text-[10px] sm:text-xs text-slate-500 font-bold"><i class="fas fa-calendar-alt"></i> ภาคเรียนที่ ${viewTerm()} ปีการศึกษา ${settings.year}</p></div>${previewButtonsHtml}</div>`;
-            html += `<div id="clubBanner"></div>`; setTimeout(() => window.loadClubBanner && window.loadClubBanner(), 0); // [v1.78] ปุ่มเช็คชื่อชุมนุม (เฉพาะวันชุมนุม)
+            html += `<div id="clubBanner"></div>`; setTimeout(() => window.loadClubBanner && window.loadClubBanner(), 0); html += `<div id="tdHost"></div><div id="dashRest">`; // [v2.16.0] การ์ดครู (เข้าสู่ระบบแล้ว) // [v1.78] ปุ่มเช็คชื่อชุมนุม (เฉพาะวันชุมนุม)
             html += `<div class="text-center mb-8 sm:mb-12"><h2 class="text-2xl sm:text-4xl font-extrabold text-slate-800 tracking-tight">เลือกห้องเรียน</h2><p class="text-sm sm:text-lg text-slate-500 mt-2 sm:mt-3">เลือกระดับชั้นเพื่อดำเนินการเช็คชื่อหรือดูรายงาน</p></div><div class="grid grid-cols-1 gap-6 sm:gap-10">`;
             const levelColors = {
                 1: { gradient: 'from-blue-500 to-indigo-600', icon: 'text-blue-500', cardBg: 'bg-blue-50/70', cardBorder: 'border-blue-200', cardHoverBorder: 'hover:border-blue-400', cardText: 'text-blue-800', cardHoverText: 'group-hover:text-blue-600', cardShadow: 'hover:shadow-blue-200/60', arrow: 'text-blue-400' },
@@ -1703,7 +1965,7 @@
             } else { 
                 html += `<div id="dashTeachers">${dashTeacherHtml()}</div>`; // [v2.08.1] แยกส่วนรายชื่อครู — เปลี่ยนกลุ่มสาระแล้ววาดใหม่เฉพาะส่วนนี้ (ไม่วาดทั้งหน้า)
             }
-            html += `</div></div></div>`; document.getElementById('mainContent').innerHTML = html;
+            html += `</div></div></div></div>`; document.getElementById('mainContent').innerHTML = html; tdMount(); // [v2.16.0] ปิด dashRest
         }
         window.selectDashboardTeacherDept = function(dept) {
             const host = document.getElementById('dashTeachers'), list = document.getElementById('dashTeacherList');
@@ -2461,8 +2723,8 @@
         //                                         (2) Relay ผ่าน Cloudflare Worker (ใช้เมื่อส่งตรงไม่ผ่าน)
         // เปิด/ปิดได้ที่หน้าตั้งค่าทั่วไป (Super Admin): settings.recordHomeroom (ค่าเริ่มต้นเปิด), settings.recordZone (ค่าเริ่มต้นปิด)
         // ======================================================================
-        const HOMEROOM_DRIVE_URL = 'https://script.google.com/macros/s/AKfycbzlwK5VgNNA53zaNyKeiZ950DrX-soKYMOyTn_zebU_Ga8_h1y_z-CxJ1pl8Eqp7UOlSg/exec';
-        const HOMEROOM_DRIVE_TOKEN = 'bnksa-hr-2569'; // ต้องตรงกับ TOKEN ใน Apps Script และ RELAY_TOKEN ใน Worker
+        const HOMEROOM_DRIVE_URL = ''; // [v2.16.0] ไม่ส่งตรงเข้า Apps Script แล้ว — ทุกคำขอผ่าน Worker (relay_photo*) · รหัสอยู่ใน Secret ของ Worker เท่านั้น
+        const HOMEROOM_DRIVE_TOKEN = '';
         window.__hrLogsCache = window.__hrLogsCache || {};
 
         function recFeatureOn(kind) { return kind === 'zone' ? settings.recordZone === true : (kind === 'substitute' ? settings.recordSubstitute === true : settings.recordHomeroom !== false); }
@@ -2483,6 +2745,7 @@
                     if (onPct && x.upload) x.upload.onprogress = (ev) => { if (ev.lengthComputable) onPct(Math.min(95, Math.round(ev.loaded / ev.total * 95))); };
                     x.onload = () => { try { resolve(x.status >= 200 && x.status < 300 ? JSON.parse(x.responseText) : null); } catch (e) { resolve(null); } };
                     x.onerror = () => resolve(null); x.ontimeout = () => resolve(null);
+                    if (TS.token && url === GOOGLE_APP_SCRIPT_URL && body && body.__mode) body = Object.assign({ __ttoken: TS.token }, body); // [v2.16.0]
                     x.send(JSON.stringify(body));
                 } catch (e) { resolve(null); }
             });
@@ -3009,7 +3272,8 @@
         // ===== สวิตช์เปิด/ปิดการบันทึกพร้อมรูป (Super Admin) =====
         function buildRecordToggleSettingsHtml() {
             const row = (key, on, title, desc) => `<div class="flex items-center gap-3 bg-white border border-slate-200 rounded-xl p-3"><div class="flex-1 min-w-0"><p class="font-extrabold text-slate-800 text-sm sm:text-base">${title}</p><p class="text-xs text-slate-500 font-semibold">${desc}</p></div><button type="button" role="switch" aria-checked="${on}" aria-label="${title}" onclick="window.toggleRecordFeature('${key}')" class="relative w-14 h-8 rounded-full transition-colors shrink-0 ${on ? 'bg-emerald-500' : 'bg-slate-300'}"><span class="absolute top-1 ${on ? 'left-7' : 'left-1'} w-6 h-6 rounded-full bg-white shadow transition-all"></span></button></div>`;
-            return `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-1 border-t pt-4 sm:pt-6 flex items-center gap-2"><i class="fas fa-camera text-indigo-500"></i> บันทึกกิจกรรมพร้อมรูป</h3><p class="text-xs sm:text-sm text-slate-500 mb-3">เมื่อปิด หน้าเช็คชื่อคาบนั้นจะเหลือแค่เช็คชื่อตามปกติ ข้อมูลที่บันทึกไว้แล้วยังอยู่ครบ</p><div class="space-y-2 mb-6">${row('recordHomeroom', settings.recordHomeroom !== false, 'คาบโฮมรูม', 'จัดกิจกรรมหรือไม่ + กิจกรรม + รูป 1 รูป')}${row('recordZone', settings.recordZone === true, 'คาบ A เขตพื้นที่รับผิดชอบ', 'สภาพเขตพื้นที่ + รูปรายงาน 1 รูป')}${row('recordSubstitute', settings.recordSubstitute === true, 'การสอนแทน', 'รูปการสอนแทน 1 รูปตอนเช็คชื่อ + รายงานสอนแทน (หน้ารายงานห้อง)')}</div>`;
+            const rq = `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-1 border-t pt-4 sm:pt-6 flex items-center gap-2"><i class="fas fa-right-to-bracket text-indigo-500"></i> การเข้าสู่ระบบของครู</h3><p class="text-xs sm:text-sm text-slate-500 mb-3">ครูเข้าสู่ระบบด้วยบัญชี BNKAcademicHub ได้แล้ว · เมื่อเปิด: ต้องเข้าสู่ระบบก่อนจึงบันทึกเช็คชื่อ / โฮมรูม / รูปได้ (แนะนำให้เปิดตอนเริ่มภาคเรียนใหม่)</p><div class="space-y-2 mb-6">${row('reqLogin', settings.reqLogin === true, 'บังคับเข้าสู่ระบบก่อนบันทึก', 'ปิด = ไม่เข้าสู่ระบบก็ยังเช็คชื่อได้เหมือนเดิม')}</div>`;
+            return rq + `<h3 class="text-lg sm:text-xl font-extrabold text-slate-800 mb-1 border-t pt-4 sm:pt-6 flex items-center gap-2"><i class="fas fa-camera text-indigo-500"></i> บันทึกกิจกรรมพร้อมรูป</h3><p class="text-xs sm:text-sm text-slate-500 mb-3">เมื่อปิด หน้าเช็คชื่อคาบนั้นจะเหลือแค่เช็คชื่อตามปกติ ข้อมูลที่บันทึกไว้แล้วยังอยู่ครบ</p><div class="space-y-2 mb-6">${row('recordHomeroom', settings.recordHomeroom !== false, 'คาบโฮมรูม', 'จัดกิจกรรมหรือไม่ + กิจกรรม + รูป 1 รูป')}${row('recordZone', settings.recordZone === true, 'คาบ A เขตพื้นที่รับผิดชอบ', 'สภาพเขตพื้นที่ + รูปรายงาน 1 รูป')}${row('recordSubstitute', settings.recordSubstitute === true, 'การสอนแทน', 'รูปการสอนแทน 1 รูปตอนเช็คชื่อ + รายงานสอนแทน (หน้ารายงานห้อง)')}</div>`;
         }
         // ===== [v1.78] ชุมนุม — ข้อมูลอยู่ที่ AcademicHub · เว็บนี้เช็คได้เฉพาะ "วันนี้" ที่เป็นวันชุมนุม (ไม่ต้องเข้าสู่ระบบ) · แก้ย้อนหลังที่ AcademicHub เมนู "ชุมนุม" =====
         function isClubSubject(s) { return !!s && !s.systemType && (/ครูกิจกรรมชุมนุม/.test(String(s.teacher || '') + ' ' + String(s.teacher2 || '')) || /^ชุมนุม/.test(String(s.name || '').trim())); }
@@ -3167,6 +3431,7 @@
             if (!currentUser || currentUser.role !== 'super_admin') { showToast('เฉพาะ Super Admin เท่านั้นที่แก้ไขส่วนนี้ได้', 'error'); return; }
             const cur = key === 'recordHomeroom' ? settings.recordHomeroom !== false : settings[key] === true;
             settings[key] = !cur;
+            if (key === 'reqLogin') { logAction(`${!cur ? 'เปิด' : 'ปิด'}บังคับเข้าสู่ระบบก่อนบันทึก`, 'ครูต้องเข้าสู่ระบบด้วยบัญชี BNKAcademicHub', 'settings'); saveData('full'); showToast(!cur ? 'เปิดใช้งานแล้ว (มีผลภายใน 1 นาที)' : 'ปิดใช้งานแล้ว'); renderAdminTab(); return; }
             logAction(`${!cur ? 'เปิด' : 'ปิด'}การบันทึกพร้อมรูป`, key === 'recordZone' ? 'คาบ A เขตพื้นที่รับผิดชอบ' : (key === 'recordSubstitute' ? 'การสอนแทน' : 'คาบโฮมรูม'), 'settings');
             saveData('full'); showToast(!cur ? 'เปิดใช้งานแล้ว' : 'ปิดใช้งานแล้ว'); renderAdminTab();
         };
@@ -5231,7 +5496,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.15.3.011226';
+        const APP_VERSION = '2.16.0.111226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
