@@ -8,7 +8,7 @@
         // 🚨 นำ Web App URL ของคุณจาก Google Apps Script มาใส่ในบรรทัดด้านล่างนี้
         const GOOGLE_APP_SCRIPT_URL = "https://bnksa-attendance-api.bnkschool.workers.dev"; // ระบบเช็คชื่อรุ่นใหม่ ใช้ Cloudflare Worker แทน Google Apps Script 
         // [v2.16.0] บัตรผ่านครู (เข้าสู่ระบบด้วยบัญชี BNKAcademicHub) — แนบไปกับคำสั่งบันทึกทุกครั้งโดยอัตโนมัติ (ครูไม่ต้องทำอะไรเพิ่ม)
-        let TS = { token: '', hubId: '', name: '', keep: false };
+        let TS = { token: '', hubId: '', name: '', keep: false, avatar: '' };
         try { const v = JSON.parse(localStorage.getItem('bnksa_tsess') || 'null'); if (v && v.token) TS = v; } catch (e) { /* ข้าม */ }
         const TD_WMODES = /^\{"__mode":"(upsert_attendance|upsert_homeroom_log|upsert_followup|append_log|club_save|relay_photo|relay_photo_get|relay_photo_trash)"/;
         (function () {
@@ -1594,11 +1594,11 @@
             if (j.status !== 'success') { reset(); loginMsg(j.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true); if (j.code === 'wait') loginWait(Number(j.wait) || 60); return; }
             try { localStorage.removeItem('bnksa_login_wait'); } catch (e) { /* ข้าม */ }
             if (j.kind === 'teacher') {
-                TS = { token: j.token, hubId: j.teacher.hubId, name: j.teacher.name, keep: !!j.keep }; tdSaveSess();
+                TS = { token: j.token, hubId: j.teacher.hubId, name: j.teacher.name, keep: !!j.keep, avatar: String(j.teacher.avatar || '') }; tdSaveSess();
                 TD.tab = 't'; TD.day = null; TD.st = {}; TD.subs = null; lastActivityTime = Date.now();
                 tdHeader(); showToast('เข้าสู่ระบบแล้ว — ' + j.teacher.name); navigate('dashboard'); return;
             }
-            if (TS.token) { TS = { token: '', hubId: '', name: '', keep: false }; tdSaveSess(); }
+            if (TS.token) { TS = { token: '', hubId: '', name: '', keep: false, avatar: '' }; tdSaveSess(); }
             adminToken = j.token;
             settings.users = Array.isArray(j.users) ? j.users : [];
             isAdmin = true; currentUser = { id: j.user.id, username: j.user.username, name: j.user.name, role: j.user.role };
@@ -1710,7 +1710,8 @@
             if (!chip) return;
             const on = !!TS.token && !isAdmin;
             chip.classList.toggle('hidden', !on);
-            if (on) { chip.innerHTML = `<span class="td-av">${escapeHtmlText(tdInitial(TS.name))}</span><span class="td-cn">${escapeHtmlText(String(TS.name || '').replace(/^(นาย|นางสาว|นาง)\s*/, ''))}</span><i class="fas fa-chevron-down" style="font-size:10px"></i>`; if (login) login.classList.add('hidden'); }
+            if (on) { const av = /^https:\/\//.test(TS.avatar || '') ? `<img src="${escapeHtmlText(TS.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+                chip.innerHTML = `<span class="td-av"><i class="fas fa-user"></i>${av}<span class="td-dot"></span></span><span class="td-cn">${escapeHtmlText(String(TS.name || '').replace(/^(นาย|นางสาว|นาง)\s*/, ''))}</span><i class="fas fa-chevron-down" style="font-size:10px"></i>`; if (login) login.classList.add('hidden'); }
             else if (login && !isAdmin) login.classList.remove('hidden');
         }
         function tdMenu() {
@@ -1724,18 +1725,18 @@
             setTimeout(() => document.addEventListener('click', function cl(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', cl); } }), 0);
         }
         function tdLogout(ask, msg) {
-            const go = () => { TS = { token: '', hubId: '', name: '', keep: false }; tdSaveSess(); TD.st = {}; TD.subs = null; tdHeader(); if (msg) showToast(msg, 'error'); else showToast('ออกจากระบบแล้ว'); const v = (history.state || {}).view; if (!v || v === 'dashboard') renderDashboard(); };
+            const go = () => { TS = { token: '', hubId: '', name: '', keep: false, avatar: '' }; tdSaveSess(); TD.st = {}; TD.subs = null; tdHeader(); if (msg) showToast(msg, 'error'); else showToast('ออกจากระบบแล้ว'); const v = (history.state || {}).view; if (!v || v === 'dashboard') renderDashboard(); };
             if (ask) showConfirm('ออกจากระบบ', 'ออกจากระบบบัญชีครูบนเครื่องนี้ใช่หรือไม่?', go); else go();
         }
         window.__tdExpired = () => { if (TS.token) tdLogout(false, 'บัญชีใช้งานไม่ได้แล้ว หรือมีการเปลี่ยนรหัสผ่าน — กรุณาเข้าสู่ระบบใหม่'); };
         async function tdBoot() {
             try { localStorage.removeItem('bnksa_remember_login'); } catch (e) { /* [v2.16.0] เลิกเก็บรหัสผ่านในเครื่อง */ }
-            tdHeader();
+            tdCss(); tdHeader();
             if (!TS.token) return;
             const j = await tdPost({ __mode: 'tme', __ttoken: TS.token });
             if (!j) return; // ออฟไลน์ — ใช้ค่าเดิม
             if (j.status !== 'success') { tdLogout(false, 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
-            TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader();
+            TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.teacher && typeof j.teacher.avatar === 'string') TS.avatar = j.teacher.avatar; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader();
         }
         // ไม่จดจำ = ออกเองเมื่อไม่ใช้งาน 60 นาที
         setInterval(() => { if (TS.token && !TS.keep && Date.now() - lastActivityTime > 60 * 60 * 1000) tdLogout(false, 'ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานเกิน 60 นาที'); }, 60000);
@@ -1880,8 +1881,9 @@
         function tdCss() {
             if (document.getElementById('tdCss')) return; const st = document.createElement('style'); st.id = 'tdCss';
             st.textContent = `
-.td-chip{display:flex;align-items:center;gap:7px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font-weight:800;font-size:13px;padding:5px 10px 5px 5px;border-radius:12px;max-width:200px}.td-chip.hidden{display:none}.td-chip .td-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.td-av{width:30px;height:30px;border-radius:9px;background:#4f46e5;color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.td-chip{display:flex;align-items:center;gap:7px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;font-weight:800;font-size:13px;padding:4px 10px 4px 4px;border-radius:999px;max-width:220px}.td-chip.hidden{display:none}.td-chip .td-cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-av{width:30px;height:30px;border-radius:50%;background:#4f46e5;color:#fff;display:grid;place-items:center;font-size:14px;flex:none;position:relative}.td-av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#4f46e5}.td-dot{position:absolute;right:-2px;bottom:-2px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #eef2ff}
+.ad-av{width:28px;height:28px;border-radius:50%;background:#d97706;color:#fff;display:grid;place-items:center;font-size:13px;flex:none;position:relative}.ad-av .td-dot{border-color:#fffbeb}#currentUserBadge{background:#fffbeb!important;border-color:#fcd34d!important;color:#92400e!important;border-radius:9999px!important}#currentUserBadge:hover{background:#fef3c7!important}
 .td-menu{position:fixed;z-index:120;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.18);width:250px;padding:6px}.td-menu .h{padding:10px 12px;font-weight:800;color:#0f172a;border-bottom:1px solid #f1f5f9}.td-menu .h small{display:block;font-weight:600;color:#94a3b8;font-size:11.5px}
 .td-menu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border-radius:9px;font-weight:700;font-size:14px;color:#334155}.td-menu button:hover{background:#f1f5f9}.td-menu button.r{color:#dc2626}
 .td-who{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px;color:#475569}.td-who b{color:#0f172a}
@@ -1904,7 +1906,7 @@ tr.td-now td{background:#eef2ff!important}tr.td-now td:first-child{box-shadow:in
 .td-scp{width:44px;text-align:center;flex:none}.td-scp b{display:block;font-size:19px;color:#334155;line-height:1}.td-scp small{font-size:10px;color:#94a3b8;font-family:monospace}
 .td-scm{flex:1;min-width:0}.td-scm>b{display:block;color:#1d4ed8;font-size:15px}.td-scm>b small{font-size:11px;color:#94a3b8;margin-left:4px}.td-scm>span{font-size:12.5px;color:#64748b}.td-scm>span b{color:#334155;white-space:nowrap}
 .td-scb{flex:none;background:#4f46e5;color:#fff;border-radius:99px;padding:7px 12px;font-weight:800;font-size:12.5px;white-space:nowrap}.td-scb.off{background:#f1f5f9;color:#94a3b8}.td-scb.ok{background:#16a34a}
-html.dark .td-chip{background:rgba(99,102,241,.18);border-color:#4338ca;color:#c7d2fe}html.dark .td-menu{background:#1e293b;border-color:#334155}html.dark .td-menu .h{color:#f1f5f9;border-color:#334155}html.dark .td-menu button{color:#e2e8f0}html.dark .td-menu button:hover{background:#334155}
+html.dark .td-chip{background:#312e81;border-color:#4338ca;color:#e0e7ff}html.dark .td-av{background:#6366f1}html.dark .td-dot{border-color:#312e81}html.dark #currentUserBadge{background:#78350f!important;border-color:#b45309!important;color:#fef3c7!important}html.dark #currentUserBadge:hover{background:#92400e!important}html.dark .ad-av{background:#f59e0b;color:#451a03}html.dark .ad-av .td-dot{border-color:#78350f}html.dark .td-menu{background:#1e293b;border-color:#334155}html.dark .td-menu .h{color:#f1f5f9;border-color:#334155}html.dark .td-menu button{color:#e2e8f0}html.dark .td-menu button:hover{background:#334155}
 html.dark .td-who{color:#94a3b8}html.dark .td-who b{color:#f1f5f9}html.dark .td-tabs button{background:#0f172a;border-color:#334155;color:#cbd5e1}html.dark .td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff}html.dark .td-tabs em{border-color:#0f172a}
 html.dark .td-tg{background:#0f172a}html.dark .td-tg button{color:#94a3b8}html.dark .td-tg button.on{background:#334155;color:#c7d2fe}
 html.dark .td-hrr{background:rgba(22,163,74,.12);border-color:#14532d}html.dark .td-hrr b{color:#86efac}html.dark .td-hrr small{color:#4ade80}html.dark .td-hrr button{background:transparent}
@@ -5496,7 +5498,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.16.0.111226';
+        const APP_VERSION = '2.16.1.131226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
