@@ -86,6 +86,21 @@
       html.dark .apps-p { background: #1e293b; border-color: #334155; color: #e2e8f0; box-shadow: 0 18px 48px rgba(0,0,0,.55); } html.dark .apps-p .ar { border-color: #334155; }
       html.dark .apps-p .x { background: #450a0a; color: #fca5a5; } html.dark .apps-p .q button { background: #0f172a; color: #cbd5e1; } html.dark .apps-p .q button:hover { background: #312e81; color: #e0e7ff; }
       html.dark .apps-p .g a:hover { background: #0f172a; } html.dark .apps-p .h small, html.dark .apps-p .g small, html.dark .apps-p .s { color: #94a3b8; } html.dark .apps-p .s:after { background: #334155; }
+      /* [v2.16.4] แอนิเมชันลื่นขึ้น: เลิกเบลอพื้นหลัง (หนักเครื่องตอนเลื่อน) · เคลื่อนไหวเฉพาะสี/ขนาด · ป๊อปอัปจางเข้า · ลดการเคลื่อนไหว = ปิด */
+      .glass-effect { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(255,255,255,.97) !important; }
+      html.dark .glass-effect { background: rgba(15,23,42,.97) !important; }
+      .backdrop-blur-sm, .backdrop-blur, [style*="backdrop-filter"] { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+      .blur-3xl { filter: none !important; -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); }
+      .transition-all { transition-property: color, background-color, border-color, opacity, transform, box-shadow !important; }
+      html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
+      @keyframes mdFade { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes mdPop { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+      .fixed.inset-0:not(.hidden) { animation: mdFade .18s ease-out backwards; }
+      .fixed.inset-0:not(.hidden) > div:first-child:not([class*="transition"]) { animation: mdPop .22s cubic-bezier(.2,.8,.3,1) backwards; }
+      .apps-bk, #tdMenu { animation: mdFade .16s ease-out backwards; }
+      .apps-p { animation: mdPop .2s cubic-bezier(.2,.8,.3,1) backwards; transform-origin: top right; }
+      button:active:not(:disabled) { transform: scale(.97); }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
     </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col selection:bg-indigo-100 selection:text-indigo-900">
@@ -213,7 +228,7 @@
         </div>
     </div>
 
-    <script src="app.js?v=2.16.3.131226"></script>
+    <script src="app.js?v=2.16.4.131226"></script>
     <script src="archive.js?v=2.06.0.161126"></script>
     <script>
 // [v2.08.4] ล็อกการเลื่อนหน้าหลังตอนป็อปอัปเปิดอยู่ (เมาส์ / ลากนิ้ว) — iPad/iPhone ใช้วิธีตรึง body แล้วคืนตำแหน่งเดิมตอนปิด

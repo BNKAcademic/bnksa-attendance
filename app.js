@@ -560,7 +560,7 @@
             closeAllModals();
             // [v2.08.1] สลับในหน้าเดิม (วันในห้องเรียนเดิม · แท็บในแผงผู้ดูแล) = ไม่เด้งขึ้นบนสุด · ความสูงค่อยๆ เปลี่ยน + จางเข้าเบาๆ (เดิมภาพตัด/หน้ากระโดด)
             const prevSt = history.state || {}, soft = prevSt.view === view && ((view === 'classroom' && prevSt.roomId === params.roomId) || view === 'admin');
-            if (!soft) window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (!soft) window.scrollTo(0, 0); /* [v2.16.4] ขึ้นบนสุดทันที แล้วเนื้อหาใหม่ค่อยๆ จางเข้า (เดิมเลื่อนพร้อมเปลี่ยนเนื้อหา = กระตุก) */
             const state = { view, ...params };
             try {
                 // [ใหม่] ใช้ replace (แทนที่ประวัติเดิมแทนการเพิ่มใหม่) เมื่อ: (1) ถูกระบุมาชัดเจนว่าเป็นหน้าย่อย/หน้ารายละเอียด
@@ -574,7 +574,7 @@
             } catch (e) { /* เบราว์เซอร์บางตัวอาจไม่รองรับ ไม่กระทบการทำงานหลัก */ }
             const mc = soft ? document.getElementById('mainContent') : null;
             if (mc) { const y = window.scrollY; smoothHeight(mc, () => { safeRenderState(state); mc.classList.remove('dt-soft'); void mc.offsetWidth; mc.classList.add('dt-soft'); }); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
-            else safeRenderState(state);
+            else { safeRenderState(state); const m2 = document.getElementById('mainContent'); if (m2) { m2.classList.remove('dt-page'); void m2.offsetWidth; m2.classList.add('dt-page'); } }
         }
 
         // เรนเดอร์แบบปลอดภัย: ถ้าเกิดข้อผิดพลาดใดๆ จะไม่ปล่อยให้หน้าจอว่างเปล่า (white screen)
@@ -1125,7 +1125,9 @@
             setDarkMode(pref === 'dark', false);
         }
         function setDarkMode(isDark, persist = true) {
-            document.documentElement.classList.toggle('dark', isDark);
+            const de = document.documentElement; de.classList.add('theme-switching'); /* [v2.16.4] สลับธีมทีเดียว ไม่ให้ทุกชิ้นค่อยๆ เปลี่ยนสีพร้อมกัน (หน่วง) */
+            de.classList.toggle('dark', isDark);
+            requestAnimationFrame(() => requestAnimationFrame(() => de.classList.remove('theme-switching')));
             const icon = document.getElementById('darkModeIcon');
             if (icon) { icon.classList.toggle('fa-moon', !isDark); icon.classList.toggle('fa-sun', isDark); }
             if (persist) { try { localStorage.setItem('bnksa_theme', isDark ? 'dark' : 'light'); } catch (e) {} }
@@ -1679,13 +1681,14 @@
         }
         // [v2.08.1] อนิเมชั่นแบบเบา (ใช้ร่วมหลายจุด) — การ์ดค่อยๆ เลื่อนขึ้น · เนื้อหาจางเข้า · เครื่องที่ตั้ง "ลดการเคลื่อนไหว" = ไม่เล่น
         (function () { if (document.getElementById('dtAnimCss')) return; const st = document.createElement('style'); st.id = 'dtAnimCss';
-            st.textContent = '@keyframes dtIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes dtFade{from{opacity:.25}to{opacity:1}}.dt-in{animation:dtIn .28s cubic-bezier(.2,.7,.3,1) both}.dt-fade{animation:dtFade .22s ease-out both}@keyframes dtSoft{from{opacity:.6}to{opacity:1}}.dt-soft{animation:dtSoft .18s ease-out both}@media (prefers-reduced-motion: reduce){.dt-in,.dt-fade,.dt-soft{animation:none}}';
+            st.textContent = '@keyframes dtIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes dtFade{from{opacity:.25}to{opacity:1}}.dt-in{animation:dtIn .28s cubic-bezier(.2,.7,.3,1) both}.dt-fade{animation:dtFade .22s ease-out both}@keyframes dtSoft{from{opacity:.6}to{opacity:1}}.dt-soft{animation:dtSoft .18s ease-out both}@keyframes dtPage{from{opacity:0}to{opacity:1}}.dt-page{animation:dtPage .24s cubic-bezier(.2,.7,.3,1) backwards}@media (prefers-reduced-motion: reduce){.dt-in,.dt-fade,.dt-soft,.dt-page{animation:none}}';
             document.head.appendChild(st); })();
         // วาดเนื้อหาใหม่ในกล่องเดิม: ความสูงค่อยๆ ยืด/หด (หน้าไม่กระโดด) แล้วจางเข้า
         function smoothHeight(el, render) {
             const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             clearTimeout(el.__hT); el.style.height = ''; el.style.transition = ''; el.style.overflow = '';
-            const h0 = el.offsetHeight; render();
+            render(); return; /* [v2.16.4] เลิกยืด/หดความสูงทั้งหน้า (มือถือต้องจัดหน้าใหม่ทุกเฟรม) — ใช้จางเข้า (dt-soft) อย่างเดียว */
+            const h0 = el.offsetHeight;
             if (reduce) return;
             const h1 = el.offsetHeight; if (Math.abs(h1 - h0) < 4) return;
             el.style.overflow = 'hidden'; el.style.height = h0 + 'px'; void el.offsetHeight;
@@ -5537,7 +5540,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.16.3.131226';
+        const APP_VERSION = '2.16.4.131226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
