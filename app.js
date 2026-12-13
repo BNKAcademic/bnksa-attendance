@@ -408,6 +408,12 @@
         function verAt(s, ds) { if (s && ds && Array.isArray(s.hist)) for (const h of s.hist) if (ds <= h.to) return h; return s || {}; }
         function schedAt(s, ds) { if (!s) return []; if (ds && ((s.from && ds < s.from) || (s.until && ds > s.until))) return []; return verAt(s, ds).schedules || []; }
         function subjTeachersAll(s) { const o = [s.teacher, s.teacher2]; (s.hist || []).forEach(h => o.push(h.teacher, h.teacher2)); return [...new Set(o.map(n => String(n || '').trim()).filter(Boolean))]; }
+        // [v2.16.2] ครูร่วมไม่ได้เข้าบางคาบ (เว็บส่งงาน: วิชาที่ติ๊ก "ครูร่วมไม่นับชน") — ตารางของครูร่วมไม่แสดงคาบนั้น
+        function schedForT(s, ds, name, list) {
+            list = list || effSched(s, ds); const n = String(name || '').trim(), v = verAt(s, ds);
+            if (!n || !Array.isArray(v.t2off) || !v.t2off.length || String(v.teacher2 || '').trim() !== n || String(v.teacher || '').trim() === n) return list;
+            const off = new Set(v.t2off); return list.filter(x => !off.has(parseInt(x.day) + '-' + parseInt(x.period)));
+        }
         function teachesSubj(s, name) { const n = String(name || '').trim(); return !!n && subjTeachersAll(s).includes(n); }
         function thShortDate(ds) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ds || ''); if (!m) return ds || ''; return parseInt(m[3]) + ' ' + ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."][parseInt(m[2]) - 1] + ' ' + (parseInt(m[1]) + 543); }
         // ป้ายบอกช่วง: เริ่มสอน / สิ้นสุด / ตารางใหม่เริ่มใช้ (ยังไม่ถึงวัน)
@@ -455,6 +461,7 @@
                     const tname = s[field]; if (!tname) return;
                     if (getTeacherDept(tname) === 'ระบบ/อื่นๆ') return;
                     (s.schedules || []).forEach(sch => {
+                        if (field === 'teacher2' && Array.isArray(s.t2off) && s.t2off.includes(parseInt(sch.day) + '-' + parseInt(sch.period))) return; // [v2.16.2]
                         const key = tname + '|' + sch.day + '|' + sch.period;
                         if (!map[key]) map[key] = [];
                         map[key].push({ subjectId: s.id, roomId: s.roomId, name: s.name, teacher: tname, day: sch.day, period: sch.period });
@@ -1763,7 +1770,7 @@
             return slotsOn(ds).map(slot => {
                 if (slot.period === -1) return { slot, lunch: true, items: [] };
                 const items = [];
-                my.forEach(s => { if (effSched(s, ds).some(sch => parseInt(sch.day) === eff && parseInt(sch.period) === slot.period)) items.push({ s, sub: null }); });
+                my.forEach(s => { if (schedForT(s, ds, me.name).some(sch => parseInt(sch.day) === eff && parseInt(sch.period) === slot.period)) items.push({ s, sub: null }); });
                 subsToday.filter(x => x.period === slot.period).forEach(x => { const s = subjects.find(y => y.id === x.subjectId); if (s && !items.some(i => i.s.id === s.id)) items.push({ s, sub: x }); });
                 return { slot, items };
             });
@@ -1832,8 +1839,8 @@
             const keys = Object.keys(g).sort();
             let h = `<div class="td-hd"><h3 class="text-lg sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2"><i class="fas fa-book-open text-teal-600"></i> วิชาของฉัน <span class="text-xs sm:text-base font-black bg-teal-50 text-teal-700 border-teal-200 border px-2.5 py-1 rounded-full">${keys.length} วิชา · ${my.length} ห้อง</span></h3></div>`;
             if (!keys.length) return h + `<div class="text-center py-8 text-slate-400 font-bold">ยังไม่มีวิชาที่สอนในภาคเรียนนี้</div>`;
-            h += keys.map(k => { const L = g[k].sort((a, b) => a.roomId.localeCompare(b.roomId)); const s0 = L[0]; const per = L.reduce((n, s) => Math.max(n, schedAt(s, ds).length), 0);
-                return `<div class="td-subj"><div class="h"><b>${escapeHtmlText(s0.name)}${s0.code ? ` <small>${escapeHtmlText(s0.code)}</small>` : ''}</b><span>${per} คาบ/สัปดาห์</span></div><div class="td-chips">${L.map(s => `<button type="button" onclick="window.navigate('classroom', {roomId: '${s.roomId}'})">${formatRoomName(s.roomId)} <small>${schedAt(s, ds).map(x => TD_SHORT[parseInt(x.day)] + periodLabel(x.period)).join(' · ')}</small></button>`).join('')}</div></div>`; }).join('');
+            h += keys.map(k => { const L = g[k].sort((a, b) => a.roomId.localeCompare(b.roomId)); const s0 = L[0]; const per = L.reduce((n, s) => Math.max(n, schedForT(s, ds, me.name, schedAt(s, ds)).length), 0);
+                return `<div class="td-subj"><div class="h"><b>${escapeHtmlText(s0.name)}${s0.code ? ` <small>${escapeHtmlText(s0.code)}</small>` : ''}</b><span>${per} คาบ/สัปดาห์</span></div><div class="td-chips">${L.map(s => `<button type="button" onclick="window.navigate('classroom', {roomId: '${s.roomId}'})">${formatRoomName(s.roomId)} <small>${schedForT(s, ds, me.name, schedAt(s, ds)).map(x => TD_SHORT[parseInt(x.day)] + periodLabel(x.period)).join(' · ')}</small></button>`).join('')}</div></div>`; }).join('');
             return h + `<p class="td-tip"><i class="fas fa-hand-pointer"></i> แตะห้องเพื่อเปิดตารางเรียนของห้องนั้น</p>`;
         }
         function tdSubsHtml() {
@@ -2081,7 +2088,7 @@ html.dark .td-sc{background:#0f172a;border-color:#7c2d12}html.dark .td-sc.done{b
             const teacherScheduleDayColors = { 1: 'bg-yellow-500', 2: 'bg-pink-500', 3: 'bg-green-600', 4: 'bg-orange-500', 5: 'bg-sky-500' };
             for(let d = 1; d <= 5; d++) {
                 let subsOnDay = [];
-                tSubjects.forEach(sub => { if(sub.schedules) { effSched(sub, localDateStr()).forEach(sch => { if(parseInt(sch.day) === d) subsOnDay.push({ ...sub, period: parseInt(sch.period) }); }); } });
+                tSubjects.forEach(sub => { if(sub.schedules) { schedForT(sub, localDateStr(), teacherName).forEach(sch => { if(parseInt(sch.day) === d) subsOnDay.push({ ...sub, period: parseInt(sch.period) }); }); } });
                 scheduleHtml += `<tr class="hover:bg-slate-50 transition-colors"><td class="p-2 sm:p-3 font-extrabold text-white ${teacherScheduleDayColors[d]} sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">${daysLabel[d-1].replace('วัน','')}</td>`;
                 periods.forEach(p => { if (p === 'lunch') { scheduleHtml += `<td class="p-1 sm:p-2 border-l border-amber-100 bg-amber-50/70 h-full align-middle"><div class="flex flex-col items-center justify-center h-full min-h-[50px] text-amber-500"><i class="fas fa-utensils text-xs sm:text-sm"></i></div></td>`; return; } const candidatesAtP = subsOnDay.filter(s => s.period === p); const subj = candidatesAtP.find(s => s.systemType !== 'homeroom') || candidatesAtP[0]; if (subj) { const isLocked = isAttendanceEntryLocked(subj.term, subj.year); scheduleHtml += `<td class="p-1 sm:p-2 border-l border-slate-100 ${isLocked ? 'bg-slate-100/60' : 'bg-indigo-50/40 hover:bg-indigo-100'} transition-colors h-full align-middle"><div class="flex flex-col items-center justify-center h-full min-h-[50px] p-1 sm:p-1.5 rounded-lg ${isLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}" ${isLocked ? 'title="ภาคเรียนนี้ถูกล็อคข้อมูลไว้ ไม่สามารถเช็คชื่อได้"' : `onclick="window.navigate('subject_summary', {subjectId: '${subj.id}', fromTeacherDash: true})"`}>${isLocked ? '<i class="fas fa-lock text-slate-400 text-[10px] sm:text-xs mb-0.5"></i>' : ''}<span class="font-black ${isLocked ? 'text-slate-500' : 'text-indigo-800'} text-[9px] sm:text-xs leading-tight line-clamp-2" title="${subj.name}">${subj.name}</span><span class="text-[8px] sm:text-[10px] font-bold text-slate-600 mt-1 bg-white border border-indigo-200 px-1.5 py-0.5 rounded shadow-sm">ม.${subj.roomId.replace('m', '').replace('_', '/')}</span></div></td>`;
                 } else { scheduleHtml += `<td class="p-1 sm:p-2 border-l border-slate-100 text-slate-300 font-medium">-</td>`; } });
@@ -2096,7 +2103,7 @@ html.dark .td-sc{background:#0f172a;border-color:#7c2d12}html.dark .td-sc.done{b
             if (tSubjects.length === 0) { html += `<div class="col-span-full text-center text-slate-400 p-8 sm:p-12 bg-white rounded-3xl border border-slate-200 border-dashed shadow-sm text-sm sm:text-lg font-medium">ไม่มีรายวิชาที่สอนในระบบ</div>`;
             } else {
                 tSubjects.sort((a,b) => a.roomId.localeCompare(b.roomId) || a.name.localeCompare(b.name)).forEach(sub => {
-                    let schedCards = schedAt(sub, localDateStr()).map(sch => `<div class="flex items-center justify-between border-b border-slate-100 last:border-0 py-1.5 sm:py-2"><span class="text-slate-600 text-[10px] sm:text-sm"><i class="far fa-calendar-alt text-indigo-400 w-4"></i> ${daysLabel[sch.day - 1] || 'ไม่ระบุ'}</span><span class="text-indigo-700 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 text-[10px] sm:text-xs">คาบ ${periodLabel(sch.period)}</span></div>`).join('');
+                    let schedCards = schedForT(sub, localDateStr(), teacherName, schedAt(sub, localDateStr())).map(sch => `<div class="flex items-center justify-between border-b border-slate-100 last:border-0 py-1.5 sm:py-2"><span class="text-slate-600 text-[10px] sm:text-sm"><i class="far fa-calendar-alt text-indigo-400 w-4"></i> ${daysLabel[sch.day - 1] || 'ไม่ระบุ'}</span><span class="text-indigo-700 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 text-[10px] sm:text-xs">คาบ ${periodLabel(sch.period)}</span></div>`).join('');
                     const isSubLocked = isAttendanceEntryLocked(sub.term, sub.year);
                     html += `<div class="teacher-subject-item bg-white border border-slate-200 rounded-2xl sm:rounded-3xl p-4 sm:p-5 hover:shadow-xl transition-all relative group flex flex-col h-full overflow-hidden stat-card-hover" data-search="${(sub.name + ' ' + (sub.code || '')).toLowerCase()}"><div class="absolute top-0 left-0 w-full h-1 bg-indigo-500"></div><div class="flex justify-between items-start mb-2 sm:mb-3 mt-1"><span class="bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] sm:text-xs font-black px-2 py-1 rounded w-fit">ห้อง ${formatRoomName(sub.roomId)}</span><span class="bg-slate-100 text-slate-500 border border-slate-200 text-[9px] sm:text-xs font-bold px-2 py-1 rounded w-fit">${sub.credits || 0.5} นก.</span></div><h4 class="font-extrabold text-base sm:text-xl mb-1 text-slate-800 leading-tight line-clamp-2">${sub.name}</h4>${subjPhaseTag(sub)}<p class="text-[10px] sm:text-sm text-slate-500 mb-3 font-mono bg-slate-50 px-2 py-1 rounded w-fit border border-slate-100">${sub.code || 'ไม่มีรหัสวิชา'}</p><div class="bg-slate-50 rounded-xl px-2.5 py-1 mb-4 border border-slate-100 font-medium text-slate-600 flex flex-col">${schedCards}</div><div class="mt-auto flex flex-col gap-2">${isSubLocked ? `<button disabled title="ไม่สามารถเช็คชื่อได้ในขณะนี้" class="w-full bg-slate-200 text-slate-400 py-2.5 sm:py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 cursor-not-allowed"><i class="fas fa-lock"></i> ล็อคแล้ว</button>` : `<button onclick="window.navigate('attendance', {subjectId: '${sub.id}', fromTeacherDash: true})" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 sm:py-3 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-md"><i class="fas fa-clipboard-check"></i> เช็คชื่อ</button>`}<button onclick="window.navigate('subject_summary', {subjectId: '${sub.id}', fromTeacherDash: true})" class="w-full bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 hover:border-emerald-600 py-2.5 sm:py-3 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-sm"><i class="fas fa-chart-pie"></i> สรุปผล</button></div></div>`;
                 });
@@ -2107,7 +2114,7 @@ html.dark .td-sc{background:#0f172a;border-color:#7c2d12}html.dark .td-sc.done{b
             if (tSubjects.length === 0) { html += `<div class="text-center text-slate-400 p-8 sm:p-12 bg-white rounded-3xl border border-slate-200 border-dashed shadow-sm text-sm sm:text-lg font-medium">ไม่มีรายวิชาที่สอนในระบบ</div>`;
             } else {
                 tSubjects.forEach(sub => {
-                    const schedInline = schedAt(sub, localDateStr()).map(sch => `<span class="text-slate-500 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded text-[9px] sm:text-[11px] whitespace-nowrap">${(daysLabel[sch.day - 1] || '-').replace('วัน','')} คาบ ${periodLabel(sch.period)}</span>`).join(' ');
+                    const schedInline = schedForT(sub, localDateStr(), teacherName, schedAt(sub, localDateStr())).map(sch => `<span class="text-slate-500 bg-slate-50 border border-slate-200 px-1.5 py-0.5 rounded text-[9px] sm:text-[11px] whitespace-nowrap">${(daysLabel[sch.day - 1] || '-').replace('วัน','')} คาบ ${periodLabel(sch.period)}</span>`).join(' ');
                     const isSubLocked = isAttendanceEntryLocked(sub.term, sub.year);
                     html += `<div class="teacher-subject-item bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3" data-search="${(sub.name + ' ' + (sub.code || '')).toLowerCase()}"><div class="flex-1 min-w-0"><div class="flex flex-wrap items-center gap-1.5 mb-1"><span class="bg-indigo-50 text-indigo-700 border border-indigo-100 text-[9px] sm:text-[11px] font-black px-1.5 py-0.5 rounded">ห้อง ${formatRoomName(sub.roomId)}</span>${schedInline}</div><div class="font-extrabold text-sm sm:text-base text-slate-800 truncate">${sub.name}</div>${subjPhaseTag(sub)}<div class="text-[10px] sm:text-xs text-slate-400 font-mono">${sub.code || 'ไม่มีรหัสวิชา'}</div></div><div class="flex gap-2 shrink-0">${isSubLocked ? `<button disabled title="ไม่สามารถเช็คชื่อได้ในขณะนี้" class="bg-slate-100 text-slate-400 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-not-allowed whitespace-nowrap"><i class="fas fa-lock"></i></button>` : `<button onclick="window.navigate('attendance', {subjectId: '${sub.id}', fromTeacherDash: true})" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all shadow-sm whitespace-nowrap"><i class="fas fa-clipboard-check"></i> เช็คชื่อ</button>`}<button onclick="window.navigate('subject_summary', {subjectId: '${sub.id}', fromTeacherDash: true})" class="bg-emerald-50 hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 hover:border-emerald-600 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap"><i class="fas fa-chart-pie"></i> สรุปผล</button></div></div>`;
                 });
@@ -5498,7 +5505,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.16.1.131226';
+        const APP_VERSION = '2.16.2.131226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
