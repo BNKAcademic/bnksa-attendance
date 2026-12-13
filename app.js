@@ -1595,7 +1595,7 @@
             // [v2.16.0] ช่องเดียว: ผู้ดูแล = ตรวจที่ Worker เหมือนเดิม · ครู = บัญชี BNKAcademicHub · กรอกผิดหลายครั้งต้องรอ (นับร่วมกับ Hub)
             let j = null;
             try {
-                const res = await fetch(GOOGLE_APP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __mode: 'tlogin', username: uname, password: pass, passHash, keep, dev: tdDevId() }) });
+                const res = await fetch(GOOGLE_APP_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ __mode: 'tlogin', username: uname, password: pass, passHash, keep, dev: tdDevId(), device: tdDevInfo() }) });
                 j = await res.json();
             } catch (e) { j = null; }
             const reset = () => { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-sign-in-alt"></i> เข้าสู่ระบบ'; } };
@@ -1766,8 +1766,18 @@
             document.body.appendChild(m);
             setTimeout(() => document.addEventListener('click', function cl(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', cl); } }), 0);
         }
+        // [v2.16.5] ชื่อเครื่อง (แสดงในหน้าจัดการอุปกรณ์ของเว็บส่งงาน) — ไม่เก็บ User-Agent เต็ม
+        function tdDevInfo() {
+            const ua = navigator.userAgent || ''; let b = 'เบราว์เซอร์', o = '';
+            if (/Line\//i.test(ua)) b = 'LINE'; else if (/FBAN|FBAV/i.test(ua)) b = 'Facebook'; else if (/SamsungBrowser/i.test(ua)) b = 'Samsung Internet'; else if (/Edg\//i.test(ua)) b = 'Edge'; else if (/OPR\//i.test(ua)) b = 'Opera'; else if (/Firefox|FxiOS/i.test(ua)) b = 'Firefox'; else if (/Chrome|CriOS/i.test(ua)) b = 'Chrome'; else if (/Safari/i.test(ua)) b = 'Safari';
+            if (isStandaloneApp()) b = 'แอป';
+            const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+            if (ipad) o = 'iPad'; else if (/iPhone/.test(ua)) o = 'iPhone'; else if (/HUAWEI|HarmonyOS/i.test(ua)) o = 'Huawei'; else if (/Android/.test(ua)) o = 'Android'; else if (/Windows/.test(ua)) o = 'Windows'; else if (/Mac OS X|Macintosh/.test(ua)) o = 'macOS'; else if (/CrOS/.test(ua)) o = 'ChromeOS'; else if (/Linux/.test(ua)) o = 'Linux';
+            const kind = ipad || (/Android/.test(ua) && !/Mobile/.test(ua)) || /Tablet/i.test(ua) ? 'tablet' : (/Mobi|iPhone|Android/i.test(ua) ? 'mobile' : 'desktop');
+            return { label: b + (o ? ' · ' + o : ''), kind };
+        }
         function tdLogout(ask, msg) {
-            const go = () => { TS = { token: '', hubId: '', name: '', keep: false, avatar: '' }; tdSaveSess(); TD.st = {}; TD.subs = null; tdHeader(); if (msg) showToast(msg, 'error'); else showToast('ออกจากระบบแล้ว'); const v = (history.state || {}).view; if (!v || v === 'dashboard') renderDashboard(); };
+            const go = () => { if (TS.token && !msg) tdPost({ __mode: 'tlogout', __ttoken: TS.token }).catch(() => {}); /* [v2.16.5] เอาเครื่องนี้ออกจากรายการอุปกรณ์ */ TS = { token: '', hubId: '', name: '', keep: false, avatar: '' }; tdSaveSess(); TD.st = {}; TD.subs = null; tdHeader(); if (msg) showToast(msg, 'error'); else showToast('ออกจากระบบแล้ว'); const v = (history.state || {}).view; if (!v || v === 'dashboard') renderDashboard(); };
             if (ask) showConfirm('ออกจากระบบ', 'ออกจากระบบบัญชีครูบนเครื่องนี้ใช่หรือไม่?', go); else go();
         }
         window.__tdExpired = () => { if (TS.token) tdLogout(false, 'บัญชีใช้งานไม่ได้แล้ว หรือมีการเปลี่ยนรหัสผ่าน — กรุณาเข้าสู่ระบบใหม่'); };
@@ -1777,7 +1787,7 @@
             if (!TS.token) return;
             const j = await tdPost({ __mode: 'tme', __ttoken: TS.token });
             if (!j) return; // ออฟไลน์ — ใช้ค่าเดิม
-            if (j.status !== 'success') { tdLogout(false, 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
+            if (j.status !== 'success') { tdLogout(false, j.message || 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
             TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.teacher && typeof j.teacher.avatar === 'string') TS.avatar = j.teacher.avatar; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader(); tdWhoRefresh(); /* [v2.16.3] รูปมาทีหลัง = อัปเดตการ์ดทักทายด้วย */
         }
         // ไม่จดจำ = ออกเองเมื่อไม่ใช้งาน 60 นาที
@@ -5540,7 +5550,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.16.4.131226';
+        const APP_VERSION = '2.16.5.131226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
