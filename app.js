@@ -778,7 +778,7 @@
                                 }
                                 if (data.settings.term !== undefined && (data.settings.term !== settings.term || data.settings.year !== settings.year)) {
                                     settings.term = data.settings.term; settings.year = data.settings.year;
-                                    document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`;
+                                    navSubSet();
                                     window.__justSwitchedTerm = true; // แสดงเอฟเฟคเตือนตอนภาคเรียนที่แสดงผลถูกเปลี่ยนจากแอดมิน
                                     applyServerStatusBadge();
                                     const st = history.state;
@@ -860,7 +860,7 @@
                 isDbInitialized = true;
                 document.getElementById('navTitle').innerText = settings.title;
                 document.title = settings.title;
-                document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`;
+                navSubSet();
                 applyFavicon();
                 applyHeaderLogo();
                 updateAnnouncementBar();
@@ -1710,7 +1710,39 @@
             catch (e) { return null; } finally { clearTimeout(tm); }
         }
         function tdMe() { if (!TS.token) return null; return teachers.find(t => t.hubId && t.hubId === TS.hubId) || teachers.find(t => t.name === TS.name) || null; }
+        // [v2.16.3] การ์ดทักทาย (รูปโปรไฟล์จากเว็บส่งงาน · ไม่มีรูป/โหลดไม่ขึ้น = ไอคอนคน)
+        function tdWhoInner() {
+            const n = String(TS.name || ''), hi = /^นาย(?!ส)/.test(n) ? 'สวัสดีครับ' : /^(นาง|นางสาว)/.test(n) ? 'สวัสดีค่ะ' : 'สวัสดี';
+            const img = /^https:\/\//.test(TS.avatar || '') ? `<img src="${escapeHtmlText(TS.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
+            return `<span class="td-hav"><i class="fas fa-user"></i>${img}</span><span class="td-hn"><span class="hi">${hi}</span><b>${escapeHtmlText(n)}</b><span class="t"><i class="fas fa-calendar"></i> ภาคเรียนที่ ${escapeHtmlText(String(settings.term || ''))}/${escapeHtmlText(String(settings.year || ''))}</span></span>`;
+        }
+        function tdWhoHtml() { return `<div class="td-who" id="tdWho">${tdWhoInner()}</div>`; }
+        function tdWhoRefresh() { const el = document.getElementById('tdWho'); if (el) el.innerHTML = tdWhoInner(); }
         function tdInitial(n) { const s = String(n || '').replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.|ดร\.)\s*/, '').trim(); return s ? s.charAt(0) : 'ค'; }
+        // [v2.16.3] แถบหัว: ภาคเรียน/ปีการศึกษา
+        function navSubSet() { const el = document.getElementById('navSubtitle'); if (!el) return; const t = String(settings.term || ''), y = String(settings.year || ''); el.innerText = t ? `ภาคเรียน ${t}/${y}` : `ปีการศึกษา ${y}`; el.title = t ? `ภาคเรียนที่ ${t} ปีการศึกษา ${y}` : ''; }
+        // [v2.16.3] เมนู ::: เว็บในเครือ BNK
+        const SITES = { hub: 'https://bnkacademic-commits.github.io/bnk-academic-hub-web/', care: 'https://bnkacademic-commits.github.io/bnk-care-center/' };
+        window.openApps = function () {
+            let m = document.getElementById('appsPanel'); const btn = document.getElementById('btnApps');
+            if (m) { m.remove(); const bk = document.getElementById('appsBk'); if (bk) bk.remove(); if (btn) btn.classList.remove('on'); return; }
+            if (!btn) return; btn.classList.add('on');
+            const ic = (u, n, s, cur) => `<a href="${u}"${cur ? ' class="cur" aria-current="page"' : ''}>${cur ? '<em>อยู่ที่นี่</em>' : ''}<img src="${n[0]}" alt="" loading="lazy"><b>${n[1]}</b><small>${s}</small></a>`;
+            const inst = !isStandaloneApp();
+            m = document.createElement('div'); m.id = 'appsPanel'; m.className = 'apps-p'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'เว็บในเครือ BNK');
+            m.innerHTML = `<span class="ar"></span><div class="h"><div><b>เว็บในเครือ BNK</b><small>โรงเรียนบุ่งคล้านคร</small></div><button type="button" class="x" data-a="x" aria-label="ปิด"><i class="fas fa-xmark"></i></button></div>
+<div class="q" style="--n:${inst ? 3 : 2}"><button type="button" data-a="r"><i class="fas fa-sync-alt"></i> รีเฟรช</button><button type="button" data-a="d"><i class="fas ${document.documentElement.classList.contains('dark') ? 'fa-sun' : 'fa-moon'}"></i> ${document.documentElement.classList.contains('dark') ? 'โหมดสว่าง' : 'โหมดมืด'}</button>${inst ? '<button type="button" data-a="i"><i class="fas fa-download"></i> ติดตั้ง</button>' : ''}</div>
+<div class="g">${ic(SITES.hub, [SITES.hub + 'icons/icon-192.png', 'เว็บส่งงาน'], 'Academic Hub')}${ic('./', ['icons/icon-192.png', 'เว็บเช็คชื่อ'], 'E-Attendance', true)}${ic(SITES.care, [SITES.care + 'icons/icon-192.png', 'มาสาย'], 'Care Center')}</div>
+<div class="s">หน้าสาธารณะ</div>
+<div class="g">${ic(SITES.hub + 'photos.html', [SITES.hub + 'icons/app-gallery-192.png', 'คลังภาพ'], 'กิจกรรมโรงเรียน')}${ic(SITES.hub + 'certificate.html', [SITES.hub + 'icons/app-certs-192.png', 'ค้นหา'], 'เกียรติบัตร')}</div>`;
+            const bk = document.createElement('div'); bk.id = 'appsBk'; bk.className = 'apps-bk'; bk.onclick = () => window.openApps();
+            m.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; window.openApps(); if (a === 'r') window.refreshData(); else if (a === 'd') window.toggleDarkMode(); else if (a === 'i') window.installApp(); };
+            document.body.appendChild(bk); document.body.appendChild(m);
+            const r = btn.getBoundingClientRect(), w = m.offsetWidth, left = Math.max(10, Math.min(innerWidth - 10 - w, r.right - w + 8));
+            m.style.left = left + 'px'; m.style.top = (r.bottom + 10) + 'px'; m.querySelector('.ar').style.left = (r.left + r.width / 2 - left - 6) + 'px';
+        };
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('appsPanel')) window.openApps(); });
+        window.addEventListener('resize', () => { if (document.getElementById('appsPanel')) window.openApps(); });
         function tdHeader() {
             const login = document.getElementById('btnAdminLogin'); let chip = document.getElementById('btnTeacher');
             if (!chip && login) { chip = document.createElement('button'); chip.id = 'btnTeacher'; chip.type = 'button'; chip.className = 'hidden td-chip'; chip.onclick = (e) => { e.stopPropagation(); tdMenu(); }; login.parentElement.insertBefore(chip, login); }
@@ -1743,7 +1775,7 @@
             const j = await tdPost({ __mode: 'tme', __ttoken: TS.token });
             if (!j) return; // ออฟไลน์ — ใช้ค่าเดิม
             if (j.status !== 'success') { tdLogout(false, 'หมดเวลาเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่'); return; }
-            TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.teacher && typeof j.teacher.avatar === 'string') TS.avatar = j.teacher.avatar; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader();
+            TS.name = (j.teacher && j.teacher.name) || TS.name; if (j.teacher && typeof j.teacher.avatar === 'string') TS.avatar = j.teacher.avatar; if (j.token) TS.token = j.token; tdSaveSess(); tdHeader(); tdWhoRefresh(); /* [v2.16.3] รูปมาทีหลัง = อัปเดตการ์ดทักทายด้วย */
         }
         // ไม่จดจำ = ออกเองเมื่อไม่ใช้งาน 60 นาที
         setInterval(() => { if (TS.token && !TS.keep && Date.now() - lastActivityTime > 60 * 60 * 1000) tdLogout(false, 'ออกจากระบบอัตโนมัติ เนื่องจากไม่มีการใช้งานเกิน 60 นาที'); }, 60000);
@@ -1864,7 +1896,7 @@
             if (TD.tab === 's' && !subsOn) TD.tab = 't';
             const nSub = subsOn ? TD.subs.items.filter(x => x.date >= today).length : 0;
             const tabs = [['t', 'สอนวันนี้', 'fa-calendar-day', '#4f46e5'], ['a', 'วิชาของฉัน', 'fa-book-open', '#0d9488']].concat(subsOn ? [['s', 'สอนแทน', 'fa-people-arrows', '#ea580c']] : []).concat([['r', 'ทุกห้อง', 'fa-school', '#475569']]);
-            let h = `<div class="td-who"><span class="td-av">${escapeHtmlText(tdInitial(TS.name))}</span><span class="min-w-0"><b>${escapeHtmlText(TS.name)}</b> · ภาคเรียนที่ ${escapeHtmlText(String(settings.term || ''))}/${escapeHtmlText(String(settings.year || ''))}</span></div>`;
+            let h = tdWhoHtml();
             if (!me) h += `<div class="td-warn"><i class="fas fa-triangle-exclamation"></i> ยังไม่พบชื่อ "${escapeHtmlText(TS.name)}" ในรายชื่อครูของเว็บเช็คชื่อ — แจ้งผู้ดูแลให้ผูกชื่อครูกับบัญชี BNKAcademicHub</div>`;
             h += `<div class="td-tabs" style="--n:${tabs.length}">${tabs.map(([k, n, ic, c]) => `<button type="button" class="${TD.tab === k ? 'on' : ''}" style="--c:${c}" onclick="window.tdSetTab('${k}')" ${!me && k !== 'r' ? 'disabled' : ''}><i class="fas ${ic}"></i><span>${n}</span>${k === 's' && nSub ? `<em>${nSub}</em>` : ''}</button>`).join('')}</div>`;
             h += `<div id="tdBody">${TD.tab === 't' ? tdTodayHtml(me) : TD.tab === 'a' ? tdSubjectsHtml(me) : TD.tab === 's' ? tdSubsHtml() : '<p class="td-tip" style="margin:0"><i class="fas fa-arrow-down"></i> เลือกห้องเรียนด้านล่าง</p>'}</div>`;
@@ -1893,7 +1925,7 @@
 .ad-av{width:28px;height:28px;border-radius:50%;background:#d97706;color:#fff;display:grid;place-items:center;font-size:13px;flex:none;position:relative}.ad-av .td-dot{border-color:#fffbeb}#currentUserBadge{background:#fffbeb!important;border-color:#fcd34d!important;color:#92400e!important;border-radius:9999px!important}#currentUserBadge:hover{background:#fef3c7!important}
 .td-menu{position:fixed;z-index:120;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 30px rgba(15,23,42,.18);width:250px;padding:6px}.td-menu .h{padding:10px 12px;font-weight:800;color:#0f172a;border-bottom:1px solid #f1f5f9}.td-menu .h small{display:block;font-weight:600;color:#94a3b8;font-size:11.5px}
 .td-menu button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border-radius:9px;font-weight:700;font-size:14px;color:#334155}.td-menu button:hover{background:#f1f5f9}.td-menu button.r{color:#dc2626}
-.td-who{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px;color:#475569}.td-who b{color:#0f172a}
+.td-who{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#eef2ff,#f0fdf4);border:1px solid #e0e7ff;color:#475569}.td-hav{width:54px;height:54px;border-radius:50%;background:#6366f1;color:#fff;display:grid;place-items:center;font-size:22px;flex:none;position:relative;box-shadow:0 4px 12px rgba(79,70,229,.25)}.td-hav img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#fff}.td-hn{display:flex;flex-direction:column;min-width:0;line-height:1.35}.td-hn .hi{font-size:12.5px;font-weight:800;color:#4f46e5}.td-hn b{font-size:16px;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.td-hn .t{font-size:12.5px;color:#64748b}.td-hn .t i{font-size:11px;margin-right:3px}
 .td-warn{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:700;margin-bottom:12px}
 .td-tabs{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:8px;margin-bottom:16px}.td-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px;border-radius:16px;border:2px solid #e2e8f0;background:#fff;color:#475569;font-weight:800;font-size:14px;transition:all .15s}
 .td-tabs button i{font-size:20px;color:var(--c)}.td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff;box-shadow:0 6px 16px -4px var(--c)}.td-tabs button.on i{color:#fff}.td-tabs button:disabled{opacity:.45}
@@ -1914,7 +1946,7 @@ tr.td-now td{background:#eef2ff!important}tr.td-now td:first-child{box-shadow:in
 .td-scm{flex:1;min-width:0}.td-scm>b{display:block;color:#1d4ed8;font-size:15px}.td-scm>b small{font-size:11px;color:#94a3b8;margin-left:4px}.td-scm>span{font-size:12.5px;color:#64748b}.td-scm>span b{color:#334155;white-space:nowrap}
 .td-scb{flex:none;background:#4f46e5;color:#fff;border-radius:99px;padding:7px 12px;font-weight:800;font-size:12.5px;white-space:nowrap}.td-scb.off{background:#f1f5f9;color:#94a3b8}.td-scb.ok{background:#16a34a}
 html.dark .td-chip{background:#312e81;border-color:#4338ca;color:#e0e7ff}html.dark .td-av{background:#6366f1}html.dark .td-dot{border-color:#312e81}html.dark #currentUserBadge{background:#78350f!important;border-color:#b45309!important;color:#fef3c7!important}html.dark #currentUserBadge:hover{background:#92400e!important}html.dark .ad-av{background:#f59e0b;color:#451a03}html.dark .ad-av .td-dot{border-color:#78350f}html.dark .td-menu{background:#1e293b;border-color:#334155}html.dark .td-menu .h{color:#f1f5f9;border-color:#334155}html.dark .td-menu button{color:#e2e8f0}html.dark .td-menu button:hover{background:#334155}
-html.dark .td-who{color:#94a3b8}html.dark .td-who b{color:#f1f5f9}html.dark .td-tabs button{background:#0f172a;border-color:#334155;color:#cbd5e1}html.dark .td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff}html.dark .td-tabs em{border-color:#0f172a}
+html.dark .td-who{background:linear-gradient(135deg,#312e81,#14532d);border-color:#3730a3;color:#cbd5e1}html.dark .td-hn b{color:#f1f5f9}html.dark .td-hn .hi{color:#c7d2fe}html.dark .td-hn .t{color:#cbd5e1}html.dark .td-tabs button{background:#0f172a;border-color:#334155;color:#cbd5e1}html.dark .td-tabs button.on{background:var(--c);border-color:var(--c);color:#fff}html.dark .td-tabs em{border-color:#0f172a}
 html.dark .td-tg{background:#0f172a}html.dark .td-tg button{color:#94a3b8}html.dark .td-tg button.on{background:#334155;color:#c7d2fe}
 html.dark .td-hrr{background:rgba(22,163,74,.12);border-color:#14532d}html.dark .td-hrr b{color:#86efac}html.dark .td-hrr small{color:#4ade80}html.dark .td-hrr button{background:transparent}
 html.dark .td-rm{background:rgba(59,130,246,.15);border-color:#1e3a8a;color:#93c5fd}html.dark tr.td-now td{background:rgba(99,102,241,.18)!important}html.dark tr.td-subr td{background:rgba(234,88,12,.08)}html.dark .td-sub{background:rgba(234,88,12,.15);border-color:#9a3412;color:#fdba74}
@@ -5056,7 +5088,7 @@ content.innerHTML = html;
             settings.term = newTerm;
             window.__pendingPublicTerm = null;
             window.__justSwitchedTerm = true;
-            document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`;
+            navSubSet();
             logAction('เปลี่ยนภาคเรียนที่แสดงผลหน้าแรก', `บังคับแสดงภาคเรียน ${settings.term}/${settings.year} สำหรับผู้ใช้ทั่วไป`, 'settings');
             saveData('full'); showToast(`บันทึกภาคเรียนที่แสดงผลหน้าแรกเป็นภาคเรียน ${settings.term} แล้ว`); renderAdminTab();
             applyServerStatusBadge();
@@ -5076,7 +5108,7 @@ content.innerHTML = html;
             settings.termCount = n;
             window.__pendingTermCount = null;
             // ถ้าภาคเรียนที่แสดงผลหน้าแรก หรือภาคเรียนที่แอดมินกำลังจัดการอยู่ เกินจำนวนภาคเรียนใหม่ ให้ปรับกลับมาที่ภาคเรียน 1
-            if (Number(settings.term) > n) { settings.term = '1'; document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`; }
+            if (Number(settings.term) > n) { settings.term = '1'; navSubSet(); }
             if (adminWorkingTerm && Number(adminWorkingTerm) > n) { adminWorkingTerm = null; }
             logAction('ปรับจำนวนภาคเรียนของระบบ', `ตั้งจำนวนภาคเรียนเป็น ${n} ภาคเรียน`, 'settings');
             saveData('full'); showToast(`ตั้งจำนวนภาคเรียนเป็น ${n} ภาคเรียนแล้ว`); renderAdminTab();
@@ -5113,13 +5145,13 @@ content.innerHTML = html;
             const previousYear = settings.year;
             settings.year = newYear;
             window.__pendingYear = null;
-            document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`;
+            navSubSet();
             window.__justSwitchedTerm = true;
             logAction('เปลี่ยนปีการศึกษาที่แสดงผล', `ตั้งปีการศึกษาที่แสดงผลหน้าแรกเป็น ${settings.year}`, 'settings');
             showToast("กำลังบันทึก...", "info");
             const ok = await saveData('full');
             if (ok) { showToast(`บันทึกปีการศึกษาที่แสดงผลเป็น ${settings.year} แล้ว`); }
-            else { settings.year = previousYear; document.getElementById('navSubtitle').innerText = `ปีการศึกษา ${settings.year}`; showToast(`บันทึกไม่สำเร็จ ยกเลิกการเปลี่ยนแปลงและกลับไปใช้ปีการศึกษา ${previousYear} ตามเดิม กรุณาลองใหม่อีกครั้ง`, "error"); }
+            else { settings.year = previousYear; navSubSet(); showToast(`บันทึกไม่สำเร็จ ยกเลิกการเปลี่ยนแปลงและกลับไปใช้ปีการศึกษา ${previousYear} ตามเดิม กรุณาลองใหม่อีกครั้ง`, "error"); }
             renderAdminTab();
             applyServerStatusBadge();
         };
@@ -5505,7 +5537,7 @@ content.innerHTML = html;
         // ===== [ใหม่] ปุ่มลิงก์เว็บภายนอกบนหน้าแรก (Super Admin จัดการได้คนเดียวในหน้าตั้งค่าทั่วไป) =====
 
         // ===== เลขเวอร์ชัน (รูปแบบ หลัก.ฟีเจอร์.แก้บั๊ก.DDMMYY) + ข้อมูล footer =====
-        const APP_VERSION = '2.16.2.131226';
+        const APP_VERSION = '2.16.3.131226';
         const SUPPORT_EMAIL = 'tear.jeerasak@gmail.com'; // อีเมลผู้ดูแลระบบ ใช้กับลิงก์ "แจ้งปัญหาการใช้งาน" และหน้านโยบายความเป็นส่วนตัว
         // ===== [v1.72] กดเลขเวอร์ชันที่ท้ายเว็บ = เมนู "โหลดหน้าใหม่" / "ล้างแคชแล้วโหลดใหม่" (เหมือน AcademicHub) =====
         function renderVersionButton(v) {
